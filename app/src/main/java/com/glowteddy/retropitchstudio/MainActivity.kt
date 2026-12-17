@@ -83,59 +83,98 @@ class MainActivity : Activity() {
         val pink = 0xFFFF5FA2.toInt()
         val lavender = 0xFFBCA7FF.toInt()
         val cream = 0xFFFFEBD0.toInt()
+
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(20), dp(18), dp(28))
+            setPadding(dp(16), dp(12), dp(16), dp(8))
             setBackgroundColor(bg)
         }
-        val scroll = android.widget.ScrollView(this).apply {
-            isFillViewport = true
-            overScrollMode = View.OVER_SCROLL_NEVER
-            addView(root)
-        }
-        setContentView(scroll)
+        setContentView(root)
 
-        val top = LinearLayout(this).apply {
+        val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(4), 0, dp(12))
+            setPadding(dp(2), dp(4), dp(2), dp(12))
         }
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        brand.addView(label("RETRO PITCH", pink, 25f).apply {
+        brand.addView(label("RETRO PITCH", pink, 24f).apply {
             typeface = android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD)
-            letterSpacing = 0.08f
+            letterSpacing = 0.09f
         })
-        brand.addView(label("STUDIO  •  MUSIC PLAYER", lavender, 10f))
-        top.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
-        top.addView(label("♫", cream, 30f, Gravity.CENTER).apply {
-            setBackgroundColor(0xFF39234F.toInt())
-            setPadding(dp(14), dp(5), dp(14), dp(5))
-        })
-        root.addView(top)
-
-        val hero = panel().apply {
-            setPadding(dp(18), dp(16), dp(18), dp(16))
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF44205D.toInt(), 0xFF28183F.toInt(), 0xFF1D1736.toInt())
-            ).apply { cornerRadius = dp(22).toFloat(); setStroke(dp(1), 0xFF754A91.toInt()) }
-        }
-        hero.addView(label("TU MÚSICA, TU PROPIO RITMO", cream, 11f, Gravity.CENTER))
-        hero.addView(label("ʕ•ᴥ•ʔ  ♫", 0xFFFFC6DE.toInt(), 48f, Gravity.CENTER).apply { setPadding(0, dp(8), 0, dp(4)) })
-        hero.addView(label("Ajusta cada canción a tu estilo ✦", lavender, 13f, Gravity.CENTER))
-        root.addView(hero)
-        root.addView(space(16))
-
-        root.addView(sectionTitle("NOW PLAYING  /  REPRODUCIENDO"))
-        val playerPanel = panel().apply {
-            setPadding(dp(16), dp(16), dp(16), dp(14))
+        brand.addView(label("STUDIO  •  YOUR MUSIC SPACE", lavender, 10f))
+        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(label("♫", cream, 27f, Gravity.CENTER).apply {
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(panelColor); cornerRadius = dp(20).toFloat(); setStroke(dp(1), 0xFF49345E.toInt())
+                setColor(0xFF39234F.toInt()); cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), 0xFF76518D.toInt())
+            }
+            setPadding(dp(13), dp(7), dp(13), dp(7))
+        })
+        root.addView(header)
+
+        val pageHost = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(pageHost, LinearLayout.LayoutParams(-1, 0, 1f))
+        val pages = mutableListOf<LinearLayout>()
+        fun newPage(): LinearLayout {
+            val content = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(2), 0, dp(18))
+            }
+            val scroll = android.widget.ScrollView(this).apply {
+                isFillViewport = true
+                overScrollMode = View.OVER_SCROLL_NEVER
+                addView(content)
+            }
+            pageHost.addView(scroll, LinearLayout.LayoutParams(-1, -1))
+            pages.add(content)
+            return content
+        }
+        fun pageHeading(parent: LinearLayout, eyebrow: String, heading: String) {
+            parent.addView(label(eyebrow.uppercase(Locale.ROOT), pink, 10f).apply { letterSpacing = 0.12f })
+            parent.addView(label(heading, cream, 23f).apply {
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                setPadding(0, 0, 0, dp(12))
+            })
+        }
+        fun styledPanel() = panel().apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(panelColor); cornerRadius = dp(20).toFloat()
+                setStroke(dp(1), 0xFF49345E.toInt())
             }
         }
-        trackLabel = label("Selecciona una canción", cream, 18f, Gravity.CENTER).apply { maxLines = 2 }
+
+        // HOME: artwork and a focused player card.
+        val home = newPage()
+        val hero = styledPanel().apply {
+            setPadding(dp(16), dp(13), dp(16), dp(13))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF51245F.toInt(), 0xFF302044.toInt(), 0xFF1D1736.toInt())
+            ).apply { cornerRadius = dp(22).toFloat(); setStroke(dp(1), 0xFF81549B.toInt()) }
+        }
+        hero.addView(label("A LITTLE RETRO MAGIC", cream, 10f, Gravity.CENTER).apply { letterSpacing = 0.12f })
+        hero.addView(label("ʕ•ᴥ•ʔ", 0xFFFFC6DE.toInt(), 55f, Gravity.CENTER).apply {
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+            setPadding(0, dp(3), 0, 0)
+        })
+        hero.addView(label("YOUR SOUND. YOUR RULES. ♫", lavender, 11f, Gravity.CENTER))
+        home.addView(hero)
+        home.addView(space(18))
+        pageHeading(home, "Now playing", "Tu música")
+        val playerPanel = styledPanel().apply { setPadding(dp(17), dp(18), dp(17), dp(16)) }
+        val artwork = label("♫", 0xFFFFC6DE.toInt(), 58f, Gravity.CENTER).apply {
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF73417E.toInt(), 0xFF38234F.toInt())
+            ).apply { cornerRadius = dp(20).toFloat() }
+            setPadding(0, dp(18), 0, dp(18))
+        }
+        playerPanel.addView(artwork)
+        trackLabel = label("Selecciona una canción", cream, 19f, Gravity.CENTER).apply {
+            maxLines = 2; setPadding(0, dp(13), 0, dp(2))
+        }
         playerPanel.addView(trackLabel)
-        statusLabel = label("LISTO PARA REPRODUCIR", lavender, 10f, Gravity.CENTER).apply { letterSpacing = 0.08f }
+        statusLabel = label("LISTO PARA REPRODUCIR", lavender, 10f, Gravity.CENTER).apply { letterSpacing = 0.1f }
         playerPanel.addView(statusLabel)
         seekBar = SeekBar(this).apply {
             max = 1000
@@ -154,40 +193,49 @@ class MainActivity : Activity() {
         playerPanel.addView(seekBar)
         timeLabel = label("00:00  /  00:00", 0xFFC8B9D9.toInt(), 11f, Gravity.CENTER)
         playerPanel.addView(timeLabel)
-        val controls = LinearLayout(this).apply { gravity = Gravity.CENTER; orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, 0) }
-        val prev = button("Ⅰ◀") { playAt((currentIndex - 1).coerceAtLeast(0)) }
+        val controls = LinearLayout(this).apply {
+            gravity = Gravity.CENTER; orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(9), 0, 0)
+        }
+        controls.addView(button("Ⅰ◀") { playAt((currentIndex - 1).coerceAtLeast(0)) },
+            LinearLayout.LayoutParams(dp(62), dp(48)).apply { setMargins(dp(5), 0, dp(5), 0) })
         playButton = button("▶", true) { togglePlayback() }.apply { textSize = 19f }
-        val next = button("▶Ⅰ") { playAt((currentIndex + 1).coerceAtMost(activeQueue.lastIndex)) }
-        controls.addView(prev, LinearLayout.LayoutParams(dp(64), dp(48)).apply { setMargins(dp(5), 0, dp(5), 0) })
-        controls.addView(playButton, LinearLayout.LayoutParams(dp(76), dp(52)).apply { setMargins(dp(10), 0, dp(10), 0) })
-        controls.addView(next, LinearLayout.LayoutParams(dp(64), dp(48)).apply { setMargins(dp(5), 0, dp(5), 0) })
+        controls.addView(playButton, LinearLayout.LayoutParams(dp(78), dp(52)).apply { setMargins(dp(10), 0, dp(10), 0) })
+        controls.addView(button("▶Ⅰ") { playAt((currentIndex + 1).coerceAtMost(activeQueue.lastIndex)) },
+            LinearLayout.LayoutParams(dp(62), dp(48)).apply { setMargins(dp(5), 0, dp(5), 0) })
         playerPanel.addView(controls)
-        root.addView(playerPanel)
+        home.addView(playerPanel)
+        home.addView(space(14))
+        home.addView(label("✦  Música local · Sin anuncios · Tu propio ritmo", lavender, 11f, Gravity.CENTER))
 
-        root.addView(space(18))
-        root.addView(sectionTitle("YOUR MUSIC  /  BIBLIOTECA"))
+        // LIBRARY.
+        val libraryPage = newPage()
+        pageHeading(libraryPage, "Your collection", "Biblioteca")
+        libraryPage.addView(label("Tus canciones, listas para sonar.", lavender, 12f))
         val libraryActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         libraryActions.addView(button("＋ Añadir música", true) { chooseAudio() }, weight())
         libraryActions.addView(button("Vaciar", false) { clearLibrary() }, weight())
-        root.addView(libraryActions)
+        libraryPage.addView(libraryActions)
         val folderActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        folderActions.addView(button("▣ Leer carpeta", true) { chooseMusicFolder() }, weight())
+        folderActions.addView(button("▣ Elegir carpeta", true) { chooseMusicFolder() }, weight())
         folderActions.addView(button("↻ Reescanear", false) { rescanMusicFolder() }, weight())
-        root.addView(folderActions)
-        libraryBox = panel().apply { background = android.graphics.drawable.GradientDrawable().apply { setColor(panelColor); cornerRadius = dp(18).toFloat() } }
-        root.addView(libraryBox)
+        libraryPage.addView(folderActions)
+        libraryBox = styledPanel()
+        libraryPage.addView(libraryBox)
 
-        root.addView(space(16))
-        root.addView(sectionTitle("PLAYLISTS  /  TUS LISTAS"))
-        val playlistActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        playlistActions.addView(button("＋ Crear playlist", true) { createPlaylist() }, weight())
-        root.addView(playlistActions)
-        playlistBox = panel().apply { background = android.graphics.drawable.GradientDrawable().apply { setColor(panelColor); cornerRadius = dp(18).toFloat() } }
-        root.addView(playlistBox)
+        // PLAYLISTS.
+        val listsPage = newPage()
+        pageHeading(listsPage, "Made for your mood", "Tus playlists")
+        listsPage.addView(label("Organiza tus canciones por momento y energía.", lavender, 12f))
+        listsPage.addView(button("＋ Crear playlist", true) { createPlaylist() },
+            LinearLayout.LayoutParams(-1, dp(46)).apply { setMargins(0, dp(10), 0, dp(10)) })
+        playlistBox = styledPanel()
+        listsPage.addView(playlistBox)
 
-        root.addView(space(18))
-        root.addView(sectionTitle("SOUND LAB  /  VELOCIDAD"))
-        val speedPanel = panel().apply { background = android.graphics.drawable.GradientDrawable().apply { setColor(panelColor); cornerRadius = dp(18).toFloat() } }
+        // SOUND LAB.
+        val studio = newPage()
+        pageHeading(studio, "Tune every detail", "Sound lab")
+        val speedPanel = styledPanel()
         speedLabel = label(String.format(Locale.US, "Velocidad  ·  %.2f×", speed), cream, 14f)
         speedPanel.addView(speedLabel)
         speedPanel.addView(slider(50, 200, (speed * 100).toInt()) { value ->
@@ -195,11 +243,9 @@ class MainActivity : Activity() {
             speedLabel.text = String.format(Locale.US, "Velocidad  ·  %.2f×", speed)
             applyPlaybackParams()
         })
-        root.addView(speedPanel)
-
-        root.addView(space(10))
-        root.addView(sectionTitle("PITCH  /  CONTROL DE TONO"))
-        val pitchPanel = panel().apply { background = android.graphics.drawable.GradientDrawable().apply { setColor(panelColor); cornerRadius = dp(18).toFloat() } }
+        studio.addView(speedPanel)
+        studio.addView(space(12))
+        val pitchPanel = styledPanel()
         pitchLabel = label(if (Build.VERSION.SDK_INT >= 23) String.format(Locale.US, "Tono  ·  %.2f×", pitch) else "Tono: requiere Android 6.0 o superior", cream, 14f)
         pitchPanel.addView(pitchLabel)
         pitchPanel.addView(slider(50, 200, (pitch * 100).toInt()) { value ->
@@ -207,12 +253,10 @@ class MainActivity : Activity() {
             pitchLabel.text = String.format(Locale.US, "Tono  ·  %.2f×", pitch)
             applyPlaybackParams()
         }.apply { isEnabled = Build.VERSION.SDK_INT >= 23 })
-        root.addView(pitchPanel)
-
-        root.addView(space(10))
-        root.addView(sectionTitle("EQUALIZER  /  ECUALIZADOR"))
-        val eqPanel = panel().apply { background = android.graphics.drawable.GradientDrawable().apply { setColor(panelColor); cornerRadius = dp(18).toFloat() } }
-        eqPanel.addView(label("Elige un perfil o ajusta cada banda", lavender, 12f))
+        studio.addView(pitchPanel)
+        studio.addView(space(12))
+        val eqPanel = styledPanel()
+        eqPanel.addView(label("Perfiles y ajuste manual de frecuencias", lavender, 12f))
         val presets = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf("Normal", "Rock", "Pop", "Jazz", "Clásica").forEachIndexed { index, name ->
             presets.addView(button(name, false) { applyPreset(index) }, weight())
@@ -220,10 +264,43 @@ class MainActivity : Activity() {
         eqPanel.addView(presets)
         eqBandsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         eqPanel.addView(eqBandsBox)
-        root.addView(eqPanel)
-        root.addView(space(20))
-        root.addView(label("✦  SIN ANUNCIOS  ·  MÚSICA LOCAL  ·  RETRO VIBES  ✦", lavender, 10f, Gravity.CENTER))
-        root.addView(space(16))
+        studio.addView(eqPanel)
+
+        val nav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, dp(3))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFF1B142A.toInt()); cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), 0xFF49345E.toInt())
+            }
+        }
+        val navButtons = mutableListOf<Button>()
+        val labels = listOf("⌂\nInicio", "♫\nMúsica", "▤\nListas", "☼\nStudio")
+        fun selectPage(index: Int) {
+            pages.forEachIndexed { i, page ->
+                val scroll = pageHost.getChildAt(i)
+                scroll.visibility = if (i == index) View.VISIBLE else View.GONE
+            }
+            navButtons.forEachIndexed { i, button ->
+                val selected = i == index
+                button.setTextColor(if (selected) 0xFF24162D.toInt() else 0xFFD7C9E8.toInt())
+                button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(if (selected) pink else 0xFF30243F.toInt()))
+            }
+        }
+        labels.forEachIndexed { index, title ->
+            val navButton = button(title, index == 0) { selectPage(index) }.apply {
+                textSize = 10f
+                minHeight = dp(52)
+                setPadding(dp(2), dp(3), dp(2), dp(3))
+            }
+            navButtons.add(navButton)
+            nav.addView(navButton, LinearLayout.LayoutParams(0, dp(56), 1f).apply {
+                setMargins(dp(3), 0, dp(3), 0)
+            })
+        }
+        root.addView(nav, LinearLayout.LayoutParams(-1, dp(64)).apply { setMargins(0, dp(8), 0, 0) })
+        selectPage(0)
     }
 
     private fun panel() = LinearLayout(this).apply {
