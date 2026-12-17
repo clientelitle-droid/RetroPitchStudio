@@ -78,46 +78,64 @@ class MainActivity : Activity() {
     }
 
     private fun buildInterface() {
-        val bg = 0xFF171326.toInt()
-        val panel = 0xFF28213D.toInt()
-        val pink = 0xFFFF78B7.toInt()
-        val cream = 0xFFFFE8C7.toInt()
+        val bg = 0xFF100B20.toInt()
+        val panelColor = 0xFF211632.toInt()
+        val pink = 0xFFFF5FA2.toInt()
+        val lavender = 0xFFBCA7FF.toInt()
+        val cream = 0xFFFFEBD0.toInt()
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(18))
+            setPadding(dp(18), dp(20), dp(18), dp(28))
             setBackgroundColor(bg)
         }
         val scroll = android.widget.ScrollView(this).apply {
             isFillViewport = true
+            overScrollMode = View.OVER_SCROLL_NEVER
             addView(root)
         }
         setContentView(scroll)
 
-        val header = TextView(this).apply {
-            text = "♫  RETRO PITCH STUDIO"
-            textSize = 22f
-            setTextColor(pink)
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(4), 0, dp(12))
+        }
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        brand.addView(label("RETRO PITCH", pink, 25f).apply {
             typeface = android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD)
-            gravity = Gravity.CENTER
-            setPadding(0, dp(12), 0, dp(4))
-        }
-        root.addView(header)
-        root.addView(label("A tu música, a tu manera", cream, 14f, Gravity.CENTER))
-        root.addView(space(12))
+            letterSpacing = 0.08f
+        })
+        brand.addView(label("STUDIO  •  MUSIC PLAYER", lavender, 10f))
+        top.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(label("♫", cream, 30f, Gravity.CENTER).apply {
+            setBackgroundColor(0xFF39234F.toInt())
+            setPadding(dp(14), dp(5), dp(14), dp(5))
+        })
+        root.addView(top)
 
-        val mascot = TextView(this).apply {
-            text = "ʕ•ᴥ•ʔ  ♪"
-            textSize = 42f
-            gravity = Gravity.CENTER
-            setTextColor(0xFFFFC9DE.toInt())
-            setPadding(0, dp(8), 0, dp(8))
+        val hero = panel().apply {
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF44205D.toInt(), 0xFF28183F.toInt(), 0xFF1D1736.toInt())
+            ).apply { cornerRadius = dp(22).toFloat(); setStroke(dp(1), 0xFF754A91.toInt()) }
         }
-        root.addView(mascot)
+        hero.addView(label("TU MÚSICA, TU PROPIO RITMO", cream, 11f, Gravity.CENTER))
+        hero.addView(label("ʕ•ᴥ•ʔ  ♫", 0xFFFFC6DE.toInt(), 48f, Gravity.CENTER).apply { setPadding(0, dp(8), 0, dp(4)) })
+        hero.addView(label("Ajusta cada canción a tu estilo ✦", lavender, 13f, Gravity.CENTER))
+        root.addView(hero)
+        root.addView(space(16))
 
-        val playerPanel = panel()
-        trackLabel = label("Selecciona canciones para comenzar", cream, 17f, Gravity.CENTER)
+        root.addView(sectionTitle("NOW PLAYING  /  REPRODUCIENDO"))
+        val playerPanel = panel().apply {
+            setPadding(dp(16), dp(16), dp(16), dp(14))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(panelColor); cornerRadius = dp(20).toFloat(); setStroke(dp(1), 0xFF49345E.toInt())
+            }
+        }
+        trackLabel = label("Selecciona una canción", cream, 18f, Gravity.CENTER).apply { maxLines = 2 }
         playerPanel.addView(trackLabel)
-        statusLabel = label("Listo para reproducir", 0xFFBDB3D5.toInt(), 12f, Gravity.CENTER)
+        statusLabel = label("LISTO PARA REPRODUCIR", lavender, 10f, Gravity.CENTER).apply { letterSpacing = 0.08f }
         playerPanel.addView(statusLabel)
         seekBar = SeekBar(this).apply {
             max = 1000
@@ -125,10 +143,7 @@ class MainActivity : Activity() {
             thumbTintList = android.content.res.ColorStateList.valueOf(cream)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
-                    if (fromUser && prepared && duration > 0) {
-                        val target = duration * value / 1000
-                        timeLabel.text = "${clock(target)} / ${clock(duration)}"
-                    }
+                    if (fromUser && prepared && duration > 0) timeLabel.text = "${clock(duration * value / 1000)} / ${clock(duration)}"
                 }
                 override fun onStartTrackingTouch(bar: SeekBar?) {}
                 override fun onStopTrackingTouch(bar: SeekBar?) {
@@ -137,66 +152,67 @@ class MainActivity : Activity() {
             })
         }
         playerPanel.addView(seekBar)
-        timeLabel = label("00:00 / 00:00", 0xFFBDB3D5.toInt(), 11f, Gravity.CENTER)
+        timeLabel = label("00:00  /  00:00", 0xFFC8B9D9.toInt(), 11f, Gravity.CENTER)
         playerPanel.addView(timeLabel)
-        val controls = LinearLayout(this).apply { gravity = Gravity.CENTER; orientation = LinearLayout.HORIZONTAL }
-        val prev = button("|◀") { playAt((currentIndex - 1).coerceAtLeast(0)) }
-        playButton = button("▶") { togglePlayback() }
-        val next = button("▶|") { playAt((currentIndex + 1).coerceAtMost(tracks.lastIndex)) }
-        controls.addView(prev); controls.addView(playButton); controls.addView(next)
+        val controls = LinearLayout(this).apply { gravity = Gravity.CENTER; orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, 0) }
+        val prev = button("Ⅰ◀") { playAt((currentIndex - 1).coerceAtLeast(0)) }
+        playButton = button("▶", true) { togglePlayback() }.apply { textSize = 19f }
+        val next = button("▶Ⅰ") { playAt((currentIndex + 1).coerceAtMost(activeQueue.lastIndex)) }
+        controls.addView(prev, LinearLayout.LayoutParams(dp(64), dp(48)).apply { setMargins(dp(5), 0, dp(5), 0) })
+        controls.addView(playButton, LinearLayout.LayoutParams(dp(76), dp(52)).apply { setMargins(dp(10), 0, dp(10), 0) })
+        controls.addView(next, LinearLayout.LayoutParams(dp(64), dp(48)).apply { setMargins(dp(5), 0, dp(5), 0) })
         playerPanel.addView(controls)
         root.addView(playerPanel)
 
-        root.addView(space(10))
-        root.addView(sectionTitle("BIBLIOTECA / COLA"))
+        root.addView(space(18))
+        root.addView(sectionTitle("YOUR MUSIC  /  BIBLIOTECA"))
         val libraryActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         libraryActions.addView(button("＋ Añadir música", true) { chooseAudio() }, weight())
         libraryActions.addView(button("Vaciar", false) { clearLibrary() }, weight())
         root.addView(libraryActions)
         val folderActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        folderActions.addView(button("📁 Leer carpeta", true) { chooseMusicFolder() }, weight())
-        folderActions.addView(button("↻ Volver a escanear", false) { rescanMusicFolder() }, weight())
+        folderActions.addView(button("▣ Leer carpeta", true) { chooseMusicFolder() }, weight())
+        folderActions.addView(button("↻ Reescanear", false) { rescanMusicFolder() }, weight())
         root.addView(folderActions)
-        libraryBox = panel()
+        libraryBox = panel().apply { background = android.graphics.drawable.GradientDrawable().apply { setColor(panelColor); cornerRadius = dp(18).toFloat() } }
         root.addView(libraryBox)
-        root.addView(space(8))
-        root.addView(sectionTitle("LISTAS DE REPRODUCCIÓN"))
+
+        root.addView(space(16))
+        root.addView(sectionTitle("PLAYLISTS  /  TUS LISTAS"))
         val playlistActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        playlistActions.addView(button("＋ Crear lista", true) { createPlaylist() }, weight())
+        playlistActions.addView(button("＋ Crear playlist", true) { createPlaylist() }, weight())
         root.addView(playlistActions)
-        playlistBox = panel()
+        playlistBox = panel().apply { background = android.graphics.drawable.GradientDrawable().apply { setColor(panelColor); cornerRadius = dp(18).toFloat() } }
         root.addView(playlistBox)
 
-        root.addView(space(10))
-        root.addView(sectionTitle("CONTROL DE VELOCIDAD"))
-        val speedPanel = panel()
-        speedLabel = label(String.format(Locale.US, "Velocidad: %.2f×", speed), cream, 14f)
+        root.addView(space(18))
+        root.addView(sectionTitle("SOUND LAB  /  VELOCIDAD"))
+        val speedPanel = panel().apply { background = android.graphics.drawable.GradientDrawable().apply { setColor(panelColor); cornerRadius = dp(18).toFloat() } }
+        speedLabel = label(String.format(Locale.US, "Velocidad  ·  %.2f×", speed), cream, 14f)
         speedPanel.addView(speedLabel)
         speedPanel.addView(slider(50, 200, (speed * 100).toInt()) { value ->
-            speed = value / 100f
-            saveSettings()
-            speedLabel.text = String.format(Locale.US, "Velocidad: %.2f×", speed)
+            speed = value / 100f; saveSettings()
+            speedLabel.text = String.format(Locale.US, "Velocidad  ·  %.2f×", speed)
             applyPlaybackParams()
         })
         root.addView(speedPanel)
 
-        root.addView(space(8))
-        root.addView(sectionTitle("TONO / PITCH"))
-        val pitchPanel = panel()
-        pitchLabel = label(if (Build.VERSION.SDK_INT >= 23) String.format(Locale.US, "Tono: %.2f×", pitch) else "Tono: requiere Android 6.0 o superior", cream, 14f)
+        root.addView(space(10))
+        root.addView(sectionTitle("PITCH  /  CONTROL DE TONO"))
+        val pitchPanel = panel().apply { background = android.graphics.drawable.GradientDrawable().apply { setColor(panelColor); cornerRadius = dp(18).toFloat() } }
+        pitchLabel = label(if (Build.VERSION.SDK_INT >= 23) String.format(Locale.US, "Tono  ·  %.2f×", pitch) else "Tono: requiere Android 6.0 o superior", cream, 14f)
         pitchPanel.addView(pitchLabel)
         pitchPanel.addView(slider(50, 200, (pitch * 100).toInt()) { value ->
-            pitch = value / 100f
-            saveSettings()
-            pitchLabel.text = String.format(Locale.US, "Tono: %.2f×", pitch)
+            pitch = value / 100f; saveSettings()
+            pitchLabel.text = String.format(Locale.US, "Tono  ·  %.2f×", pitch)
             applyPlaybackParams()
         }.apply { isEnabled = Build.VERSION.SDK_INT >= 23 })
         root.addView(pitchPanel)
 
-        root.addView(space(8))
-        root.addView(sectionTitle("ECUALIZADOR"))
-        val eqPanel = panel()
-        eqPanel.addView(label("Preajustes del ecualizador del dispositivo", cream, 13f))
+        root.addView(space(10))
+        root.addView(sectionTitle("EQUALIZER  /  ECUALIZADOR"))
+        val eqPanel = panel().apply { background = android.graphics.drawable.GradientDrawable().apply { setColor(panelColor); cornerRadius = dp(18).toFloat() } }
+        eqPanel.addView(label("Elige un perfil o ajusta cada banda", lavender, 12f))
         val presets = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf("Normal", "Rock", "Pop", "Jazz", "Clásica").forEachIndexed { index, name ->
             presets.addView(button(name, false) { applyPreset(index) }, weight())
@@ -205,9 +221,9 @@ class MainActivity : Activity() {
         eqBandsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         eqPanel.addView(eqBandsBox)
         root.addView(eqPanel)
-        root.addView(space(14))
-        root.addView(label("Sin anuncios · Biblioteca local · Hecho para disfrutar ♪", 0xFF9D91B7.toInt(), 11f, Gravity.CENTER))
         root.addView(space(20))
+        root.addView(label("✦  SIN ANUNCIOS  ·  MÚSICA LOCAL  ·  RETRO VIBES  ✦", lavender, 10f, Gravity.CENTER))
+        root.addView(space(16))
     }
 
     private fun panel() = LinearLayout(this).apply {
