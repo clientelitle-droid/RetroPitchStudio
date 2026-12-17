@@ -210,7 +210,7 @@ class MainActivity : Activity() {
         val playbackOptions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         val shuffleButton = button(if (shuffleEnabled) "⤨ Aleatorio: sí" else "⤨ Aleatorio: no") {
             shuffleEnabled = !shuffleEnabled
-            it@button.text = if (shuffleEnabled) "⤨ Aleatorio: sí" else "⤨ Aleatorio: no"
+            (playbackOptions.getChildAt(0) as? Button)?.text = if (shuffleEnabled) "⤨ Aleatorio: sí" else "⤨ Aleatorio: no"
         }
         playbackOptions.addView(shuffleButton, LinearLayout.LayoutParams(-1, dp(40)))
         playerPanel.addView(playbackOptions)
