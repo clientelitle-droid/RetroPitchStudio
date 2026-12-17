@@ -31,6 +31,7 @@ class MainActivity : Activity() {
     private val activeQueue = mutableListOf<Track>()
     private var selectedFolderTree: String? = null
     private lateinit var playlistBox: LinearLayout
+    private lateinit var eqBandsBox: LinearLayout
     private var player: MediaPlayer? = null
     private var equalizer: Equalizer? = null
     private var currentIndex = -1
@@ -201,6 +202,8 @@ class MainActivity : Activity() {
             presets.addView(button(name, false) { applyPreset(index) }, weight())
         }
         eqPanel.addView(presets)
+        eqBandsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        eqPanel.addView(eqBandsBox)
         root.addView(eqPanel)
         root.addView(space(14))
         root.addView(label("Sin anuncios · Biblioteca local · Hecho para disfrutar ♪", 0xFF9D91B7.toInt(), 11f, Gravity.CENTER))
