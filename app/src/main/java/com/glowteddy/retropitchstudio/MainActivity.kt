@@ -1,7 +1,10 @@
 package com.glowteddy.retropitchstudio
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.ContentUris
 import android.media.MediaPlayer
 import android.media.PlaybackParams
 import android.media.audiofx.Equalizer
@@ -11,6 +14,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
+import android.provider.MediaStore
 import android.provider.DocumentsContract
 import android.app.AlertDialog
 import android.widget.EditText
@@ -31,6 +35,7 @@ class MainActivity : Activity() {
     private val activeQueue = mutableListOf<Track>()
     private val favoriteUris = linkedSetOf<String>()
     private var shuffleEnabled = false
+    private var skinIndex = 0
     private var selectedFolderTree: String? = null
     private lateinit var playlistBox: LinearLayout
     private lateinit var eqBandsBox: LinearLayout
@@ -78,14 +83,15 @@ class MainActivity : Activity() {
         renderLibrary()
         renderPlaylists()
         handler.post(tick)
+        requestMusicAccess()
     }
 
     private fun buildInterface() {
-        val bg = 0xFF100B20.toInt()
-        val panelColor = 0xFF211632.toInt()
-        val pink = 0xFFFF5FA2.toInt()
-        val lavender = 0xFFBCA7FF.toInt()
-        val cream = 0xFFFFEBD0.toInt()
+        val bg = when (skinIndex) { 1 -> 0xFF1E101C.toInt(); 2 -> 0xFF091821.toInt(); else -> 0xFF100B20.toInt() }
+        val panelColor = when (skinIndex) { 1 -> 0xFF382033.toInt(); 2 -> 0xFF142B3A.toInt(); else -> 0xFF211632.toInt() }
+        val pink = when (skinIndex) { 1 -> 0xFFFF8FB8.toInt(); 2 -> 0xFF42E6D0.toInt(); else -> 0xFFFF5FA2.toInt() }
+        val lavender = when (skinIndex) { 1 -> 0xFFFFC5DF.toInt(); 2 -> 0xFF8EDBFF.toInt(); else -> 0xFFBCA7FF.toInt() }
+        val cream = when (skinIndex) { 1 -> 0xFFFFF0E8.toInt(); 2 -> 0xFFE8FAFF.toInt(); else -> 0xFFFFEBD0.toInt() }
 
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -106,6 +112,16 @@ class MainActivity : Activity() {
         })
         brand.addView(label("STUDIO  •  YOUR MUSIC SPACE", lavender, 10f))
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(button("◈", false) { chooseSkin() }.apply {
+            textSize = 18f
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(panelColor); cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), pink)
+            }
+            setTextColor(cream)
+            minWidth = dp(44); minHeight = dp(42)
+            contentDescription = "Cambiar skin"
+        })
         header.addView(label("♫", cream, 27f, Gravity.CENTER).apply {
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(0xFF39234F.toInt()); cornerRadius = dp(16).toFloat()
@@ -158,14 +174,14 @@ class MainActivity : Activity() {
             setPadding(dp(17), dp(18), dp(17), dp(17))
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF713C83.toInt(), 0xFF422657.toInt(), 0xFF211832.toInt())
+                when (skinIndex) { 1 -> intArrayOf(0xFF9B496E.toInt(), 0xFF563047.toInt(), 0xFF281A2A.toInt()); 2 -> intArrayOf(0xFF167B83.toInt(), 0xFF20506B.toInt(), 0xFF142738.toInt()); else -> intArrayOf(0xFF713C83.toInt(), 0xFF422657.toInt(), 0xFF211832.toInt()) }
             ).apply { cornerRadius = dp(28).toFloat(); setStroke(dp(1), 0xFF9B68AE.toInt()) }
             elevation = dp(7).toFloat()
         }
         val cover = android.widget.FrameLayout(this).apply {
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFFFFA5D0.toInt(), 0xFF9B68D2.toInt(), 0xFF4B347E.toInt())
+                when (skinIndex) { 1 -> intArrayOf(0xFFFFB4D2.toInt(), 0xFFE77BAE.toInt(), 0xFF8A477C.toInt()); 2 -> intArrayOf(0xFF6CF2D8.toInt(), 0xFF4A9FD2.toInt(), 0xFF344D91.toInt()); else -> intArrayOf(0xFFFFA5D0.toInt(), 0xFF9B68D2.toInt(), 0xFF4B347E.toInt()) }
             ).apply { cornerRadius = dp(26).toFloat(); setStroke(dp(2), 0xFFFFD7EC.toInt()) }
             elevation = dp(9).toFloat()
         }
@@ -198,7 +214,7 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(17), dp(18), dp(15))
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0xFF2D2043.toInt(), 0xFF191326.toInt())
+                when (skinIndex) { 1 -> intArrayOf(0xFF4B2A42.toInt(), 0xFF241522.toInt()); 2 -> intArrayOf(0xFF1C3A4C.toInt(), 0xFF0D1C2A.toInt()); else -> intArrayOf(0xFF2D2043.toInt(), 0xFF191326.toInt()) }
             ).apply { cornerRadius = dp(25).toFloat(); setStroke(dp(1), 0xFF5C426F.toInt()) }
             elevation = dp(4).toFloat()
         }
@@ -293,8 +309,8 @@ class MainActivity : Activity() {
         pageHeading(libraryPage, "Your collection", "Biblioteca")
         libraryPage.addView(label("Tus canciones, listas para sonar.", lavender, 12f))
         val libraryActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        libraryActions.addView(button("＋ Añadir música", true) { chooseAudio() }, weight())
-        libraryActions.addView(button("Vaciar", false) { clearLibrary() }, weight())
+        libraryActions.addView(button("↻ Biblioteca del dispositivo", true) { scanDeviceLibrary() }, weight())
+        libraryActions.addView(button("＋ Añadir archivos", false) { chooseAudio() }, weight())
         libraryPage.addView(libraryActions)
         val folderActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         folderActions.addView(button("▣ Elegir carpeta", true) { chooseMusicFolder() }, weight())
@@ -381,6 +397,77 @@ class MainActivity : Activity() {
         }
         root.addView(nav, LinearLayout.LayoutParams(-1, dp(64)).apply { setMargins(0, dp(8), 0, 0) })
         selectPage(0)
+        if (player?.isPlaying == true) playButton.text = "Ⅱ"
+    }
+
+    private fun chooseSkin() {
+        val names = arrayOf("Dream Pop · Original", "Sakura Night · Rosa", "Neon Arcade · Cian")
+        AlertDialog.Builder(this).setTitle("Elige tu skin")
+            .setSingleChoiceItems(names, skinIndex) { dialog, which ->
+                skinIndex = which
+                getSharedPreferences("retro_pitch", MODE_PRIVATE).edit().putInt("skin", skinIndex).apply()
+                dialog.dismiss()
+                buildInterface()
+                renderLibrary()
+                renderPlaylists()
+                statusLabel.text = "Skin: ${names[skinIndex]}"
+            }.setNegativeButton("Cerrar", null).show()
+    }
+
+    private fun requestMusicAccess() {
+        if (Build.VERSION.SDK_INT < 23) { scanDeviceLibrary(); return }
+        if (checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) {
+            scanDeviceLibrary()
+        } else {
+            requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), REQUEST_MUSIC_PERMISSION)
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_MUSIC_PERMISSION) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) scanDeviceLibrary()
+            else if (::statusLabel.isInitialized) {
+                statusLabel.text = "Permite el acceso a audio para cargar la biblioteca del dispositivo"
+                Toast.makeText(this, "Sin permiso no se puede leer la música del dispositivo", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun scanDeviceLibrary() {
+        if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            requestMusicAccess(); return
+        }
+        if (::statusLabel.isInitialized) statusLabel.text = "Cargando biblioteca musical del dispositivo…"
+        Thread {
+            val found = linkedMapOf<String, Track>()
+            val sources = listOf(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, MediaStore.Audio.Media.INTERNAL_CONTENT_URI)
+            for (source in sources) {
+                try {
+                    val projection = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.DISPLAY_NAME)
+                    contentResolver.query(source, projection, MediaStore.Audio.Media.IS_MUSIC + " != 0", null, MediaStore.Audio.Media.TITLE + " COLLATE NOCASE ASC")?.use { cursor ->
+                        val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+                        val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+                        val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
+                        while (cursor.moveToNext()) {
+                            val id = cursor.getLong(idCol)
+                            val title = cursor.getString(titleCol) ?: cursor.getString(nameCol) ?: "Pista de audio"
+                            val uri = ContentUris.withAppendedId(source, id).toString()
+                            found[uri] = Track(uri, title)
+                        }
+                    }
+                } catch (_: SecurityException) {
+                } catch (_: Exception) {
+                }
+            }
+            handler.post {
+                var added = 0
+                found.values.forEach { track -> if (tracks.none { it.uri == track.uri }) { tracks.add(track); added++ } }
+                saveLibrary(); renderLibrary()
+                statusLabel.text = if (found.isEmpty()) "No se encontraron canciones en el dispositivo" else "Biblioteca lista · ${tracks.size} canciones · $added nuevas"
+                Toast.makeText(this, "Biblioteca actualizada: ${tracks.size} canciones", Toast.LENGTH_SHORT).show()
+            }
+        }.start()
     }
 
     private fun panel() = LinearLayout(this).apply {
@@ -862,6 +949,7 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences("retro_pitch", MODE_PRIVATE)
         speed = prefs.getFloat("speed", 1.0f).coerceIn(0.5f, 2.0f)
         pitch = prefs.getFloat("pitch", 1.0f).coerceIn(0.5f, 2.0f)
+        skinIndex = prefs.getInt("skin", 0).coerceIn(0, 2)
     }
 
     private fun clock(ms: Int): String = String.format(Locale.US, "%02d:%02d", ms / 60000, (ms / 1000) % 60)
@@ -873,5 +961,5 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    companion object { private const val REQUEST_AUDIO = 4102; private const val REQUEST_FOLDER = 4103 }
+    companion object { private const val REQUEST_AUDIO = 4102; private const val REQUEST_FOLDER = 4103; private const val REQUEST_MUSIC_PERMISSION = 4104 }
 }
