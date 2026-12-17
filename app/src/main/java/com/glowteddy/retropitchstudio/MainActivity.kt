@@ -73,7 +73,7 @@ class MainActivity : Activity() {
         val cream = 0xFFFFE8C7.toInt()
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18))
+            setPadding(dp(18), dp(18), dp(18), dp(18))
             setBackgroundColor(bg)
         }
         val scroll = android.widget.ScrollView(this).apply {
@@ -186,7 +186,7 @@ class MainActivity : Activity() {
 
     private fun panel() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(14))
+        setPadding(dp(14), dp(14), dp(14), dp(14))
         setBackgroundColor(0xFF28213D.toInt())
     }
 
