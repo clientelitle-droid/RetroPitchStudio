@@ -473,7 +473,38 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun playNext() {\n        if (activeQueue.isEmpty()) return\n        val next = if (shuffleEnabled && activeQueue.size > 1) {\n            (activeQueue.indices.filter { it != currentIndex }).random()\n        } else currentIndex + 1\n        if (next in activeQueue.indices) playAt(next) else {\n            playButton.text = "▶"\n            statusLabel.text = "Lista finalizada"\n            prepared = false\n        }\n    }\n\n    private fun toggleFavorite(track: Track) {\n        if (!favoriteUris.add(track.uri)) favoriteUris.remove(track.uri)\n        saveFavorites()\n        renderLibrary()\n    }\n\n    private fun saveFavorites() {\n        getSharedPreferences("retro_pitch", MODE_PRIVATE).edit()\n            .putString("favorites", JSONArray(favoriteUris.toList()).toString()).apply()\n    }\n\n    private fun loadFavorites() {\n        try {\n            val raw = getSharedPreferences("retro_pitch", MODE_PRIVATE).getString("favorites", null) ?: return\n            val values = JSONArray(raw)\n            for (i in 0 until values.length()) favoriteUris.add(values.getString(i))\n        } catch (_: Exception) { favoriteUris.clear() }\n    }\n\n    private fun togglePlayback() {
+    private fun playNext() {
+        if (activeQueue.isEmpty()) return
+        val next = if (shuffleEnabled && activeQueue.size > 1) {
+            (activeQueue.indices.filter { it != currentIndex }).random()
+        } else currentIndex + 1
+        if (next in activeQueue.indices) playAt(next) else {
+            playButton.text = "▶"
+            statusLabel.text = "Lista finalizada"
+            prepared = false
+        }
+    }
+
+    private fun toggleFavorite(track: Track) {
+        if (!favoriteUris.add(track.uri)) favoriteUris.remove(track.uri)
+        saveFavorites()
+        renderLibrary()
+    }
+
+    private fun saveFavorites() {
+        getSharedPreferences("retro_pitch", MODE_PRIVATE).edit()
+            .putString("favorites", JSONArray(favoriteUris.toList()).toString()).apply()
+    }
+
+    private fun loadFavorites() {
+        try {
+            val raw = getSharedPreferences("retro_pitch", MODE_PRIVATE).getString("favorites", null) ?: return
+            val values = JSONArray(raw)
+            for (i in 0 until values.length()) favoriteUris.add(values.getString(i))
+        } catch (_: Exception) { favoriteUris.clear() }
+    }
+
+    private fun togglePlayback() {
         val p = player
         if (p == null) {
             if (activeQueue.isNotEmpty()) playAt(if (currentIndex >= 0) currentIndex else 0) else if (tracks.isNotEmpty()) playLibraryAt(0)
