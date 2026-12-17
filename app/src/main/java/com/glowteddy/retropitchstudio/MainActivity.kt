@@ -399,6 +399,7 @@ class MainActivity : Activity() {
         try {
             equalizer?.release()
             equalizer = Equalizer(0, sessionId).apply { enabled = true }
+            restoreEqualizerBands(equalizer!!)
             renderEqualizerBands()
         } catch (_: Exception) { equalizer = null }
     }
@@ -413,6 +414,7 @@ class MainActivity : Activity() {
             if (eq.numberOfPresets > 0) {
                 val preset = index.coerceIn(0, eq.numberOfPresets.toInt() - 1)
                 eq.usePreset(preset.toShort())
+                saveEqualizerBands(eq)
                 renderEqualizerBands()
                 Toast.makeText(this, "Ecualizador: ${eq.getPresetName(preset.toShort())}", Toast.LENGTH_SHORT).show()
             }
@@ -421,6 +423,28 @@ class MainActivity : Activity() {
         }
     }
 
+
+
+    private fun saveEqualizerBands(eq: Equalizer) {
+        try {
+            val values = JSONArray()
+            for (band in 0 until eq.numberOfBands.toInt()) values.put(eq.getBandLevel(band.toShort()).toInt())
+            getSharedPreferences("retro_pitch", MODE_PRIVATE).edit().putString("eq_levels", values.toString()).apply()
+        } catch (_: Exception) { }
+    }
+
+    private fun restoreEqualizerBands(eq: Equalizer) {
+        try {
+            val raw = getSharedPreferences("retro_pitch", MODE_PRIVATE).getString("eq_levels", null) ?: return
+            val values = JSONArray(raw)
+            if (values.length() != eq.numberOfBands.toInt()) return
+            val range = eq.bandLevelRange
+            for (band in 0 until eq.numberOfBands.toInt()) {
+                val level = values.getInt(band).coerceIn(range[0].toInt(), range[1].toInt())
+                eq.setBandLevel(band.toShort(), level.toShort())
+            }
+        } catch (_: Exception) { }
+    }
 
     private fun renderEqualizerBands() {
         if (!::eqBandsBox.isInitialized) return
@@ -446,6 +470,7 @@ class MainActivity : Activity() {
                             if (fromUser) try {
                                 val level = minLevel + (maxLevel - minLevel) * value / 100
                                 eq.setBandLevel(bandId, level.toShort())
+                                saveEqualizerBands(eq)
                             } catch (_: Exception) { }
                         }
                         override fun onStartTrackingTouch(seekBar: SeekBar?) {}
