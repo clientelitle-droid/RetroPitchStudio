@@ -169,9 +169,9 @@ class MainActivity : Activity() {
         root.addView(space(10))
         root.addView(sectionTitle("CONTROL DE VELOCIDAD"))
         val speedPanel = panel()
-        speedLabel = label("Velocidad: 1.00×", cream, 14f)
+        speedLabel = label(String.format(Locale.US, "Velocidad: %.2f×", speed), cream, 14f)
         speedPanel.addView(speedLabel)
-        speedPanel.addView(slider(50, 200, 100) { value ->
+        speedPanel.addView(slider(50, 200, (speed * 100).toInt()) { value ->
             speed = value / 100f
             saveSettings()
             speedLabel.text = String.format(Locale.US, "Velocidad: %.2f×", speed)
@@ -182,9 +182,9 @@ class MainActivity : Activity() {
         root.addView(space(8))
         root.addView(sectionTitle("TONO / PITCH"))
         val pitchPanel = panel()
-        pitchLabel = label(if (Build.VERSION.SDK_INT >= 23) "Tono: 1.00×" else "Tono: requiere Android 6.0 o superior", cream, 14f)
+        pitchLabel = label(if (Build.VERSION.SDK_INT >= 23) String.format(Locale.US, "Tono: %.2f×", pitch) else "Tono: requiere Android 6.0 o superior", cream, 14f)
         pitchPanel.addView(pitchLabel)
-        pitchPanel.addView(slider(50, 200, 100) { value ->
+        pitchPanel.addView(slider(50, 200, (pitch * 100).toInt()) { value ->
             pitch = value / 100f
             saveSettings()
             pitchLabel.text = String.format(Locale.US, "Tono: %.2f×", pitch)
@@ -399,6 +399,7 @@ class MainActivity : Activity() {
         try {
             equalizer?.release()
             equalizer = Equalizer(0, sessionId).apply { enabled = true }
+            renderEqualizerBands()
         } catch (_: Exception) { equalizer = null }
     }
 
@@ -412,10 +413,50 @@ class MainActivity : Activity() {
             if (eq.numberOfPresets > 0) {
                 val preset = index.coerceIn(0, eq.numberOfPresets.toInt() - 1)
                 eq.usePreset(preset.toShort())
+                renderEqualizerBands()
                 Toast.makeText(this, "Ecualizador: ${eq.getPresetName(preset.toShort())}", Toast.LENGTH_SHORT).show()
             }
         } catch (_: Exception) {
             Toast.makeText(this, "Preajuste no disponible", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+
+    private fun renderEqualizerBands() {
+        if (!::eqBandsBox.isInitialized) return
+        eqBandsBox.removeAllViews()
+        val eq = equalizer ?: return
+        try {
+            val range = eq.bandLevelRange
+            val minLevel = range[0].toInt()
+            val maxLevel = range[1].toInt()
+            for (band in 0 until eq.numberOfBands.toInt()) {
+                val bandId = band.toShort()
+                val hz = eq.getCenterFreq(bandId) / 1000
+                val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                row.addView(label("${hz} Hz", 0xFFFFE8C7.toInt(), 11f))
+                val bar = SeekBar(this).apply {
+                    max = 100
+                    val current = eq.getBandLevel(bandId).toInt()
+                    progress = ((current - minLevel) * 100 / (maxLevel - minLevel).coerceAtLeast(1)).coerceIn(0, 100)
+                    progressTintList = android.content.res.ColorStateList.valueOf(0xFFFF78B7.toInt())
+                    thumbTintList = android.content.res.ColorStateList.valueOf(0xFFFFE8C7.toInt())
+                    setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                        override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) {
+                            if (fromUser) try {
+                                val level = minLevel + (maxLevel - minLevel) * value / 100
+                                eq.setBandLevel(bandId, level.toShort())
+                            } catch (_: Exception) { }
+                        }
+                        override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                        override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+                    })
+                }
+                row.addView(bar)
+                eqBandsBox.addView(row)
+            }
+        } catch (_: Exception) {
+            eqBandsBox.addView(label("Controles manuales no disponibles en este dispositivo.", 0xFFBDB3D5.toInt(), 11f))
         }
     }
 
