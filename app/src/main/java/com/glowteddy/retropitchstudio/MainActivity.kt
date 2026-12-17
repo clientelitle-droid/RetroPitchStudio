@@ -29,6 +29,8 @@ class MainActivity : Activity() {
     private val tracks = mutableListOf<Track>()
     private val playlists = linkedMapOf<String, MutableList<String>>()
     private val activeQueue = mutableListOf<Track>()
+    private val favoriteUris = linkedSetOf<String>()
+    private var shuffleEnabled = false
     private var selectedFolderTree: String? = null
     private lateinit var playlistBox: LinearLayout
     private lateinit var eqBandsBox: LinearLayout
@@ -70,6 +72,7 @@ class MainActivity : Activity() {
         window.navigationBarColor = android.graphics.Color.rgb(25, 18, 43)
         loadLibrary()
         loadPlaylists()
+        loadFavorites()
         loadSettings()
         buildInterface()
         renderLibrary()
@@ -201,9 +204,16 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(dp(62), dp(48)).apply { setMargins(dp(5), 0, dp(5), 0) })
         playButton = button("▶", true) { togglePlayback() }.apply { textSize = 19f }
         controls.addView(playButton, LinearLayout.LayoutParams(dp(78), dp(52)).apply { setMargins(dp(10), 0, dp(10), 0) })
-        controls.addView(button("▶Ⅰ") { playAt((currentIndex + 1).coerceAtMost(activeQueue.lastIndex)) },
+        controls.addView(button("▶Ⅰ") { playNext() },
             LinearLayout.LayoutParams(dp(62), dp(48)).apply { setMargins(dp(5), 0, dp(5), 0) })
         playerPanel.addView(controls)
+        val playbackOptions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        val shuffleButton = button(if (shuffleEnabled) "⤨ Aleatorio: sí" else "⤨ Aleatorio: no") {
+            shuffleEnabled = !shuffleEnabled
+            it@button.text = if (shuffleEnabled) "⤨ Aleatorio: sí" else "⤨ Aleatorio: no"
+        }
+        playbackOptions.addView(shuffleButton, LinearLayout.LayoutParams(-1, dp(40)))
+        playerPanel.addView(playbackOptions)
         home.addView(playerPanel)
         home.addView(space(14))
         home.addView(label("✦  Música local · Sin anuncios · Tu propio ritmo", lavender, 11f, Gravity.CENTER))
@@ -449,7 +459,7 @@ class MainActivity : Activity() {
                 attachEqualizer(ready.audioSessionId)
                 applyPlaybackParams()
             }
-            mp.setOnCompletionListener { if (currentIndex + 1 < activeQueue.size) playAt(currentIndex + 1) else { playButton.text = "▶"; statusLabel.text = "Lista finalizada"; prepared = false } }
+            mp.setOnCompletionListener { if (activeQueue.isNotEmpty() && (shuffleEnabled || currentIndex + 1 < activeQueue.size)) playNext() else { playButton.text = "▶"; statusLabel.text = "Lista finalizada"; prepared = false } }
             mp.setOnErrorListener { _, _, _ ->
                 statusLabel.text = "No se pudo reproducir esta pista"
                 prepared = false
@@ -463,7 +473,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun togglePlayback() {
+    private fun playNext() {\n        if (activeQueue.isEmpty()) return\n        val next = if (shuffleEnabled && activeQueue.size > 1) {\n            (activeQueue.indices.filter { it != currentIndex }).random()\n        } else currentIndex + 1\n        if (next in activeQueue.indices) playAt(next) else {\n            playButton.text = "▶"\n            statusLabel.text = "Lista finalizada"\n            prepared = false\n        }\n    }\n\n    private fun toggleFavorite(track: Track) {\n        if (!favoriteUris.add(track.uri)) favoriteUris.remove(track.uri)\n        saveFavorites()\n        renderLibrary()\n    }\n\n    private fun saveFavorites() {\n        getSharedPreferences("retro_pitch", MODE_PRIVATE).edit()\n            .putString("favorites", JSONArray(favoriteUris.toList()).toString()).apply()\n    }\n\n    private fun loadFavorites() {\n        try {\n            val raw = getSharedPreferences("retro_pitch", MODE_PRIVATE).getString("favorites", null) ?: return\n            val values = JSONArray(raw)\n            for (i in 0 until values.length()) favoriteUris.add(values.getString(i))\n        } catch (_: Exception) { favoriteUris.clear() }\n    }\n\n    private fun togglePlayback() {
         val p = player
         if (p == null) {
             if (activeQueue.isNotEmpty()) playAt(if (currentIndex >= 0) currentIndex else 0) else if (tracks.isNotEmpty()) playLibraryAt(0)
