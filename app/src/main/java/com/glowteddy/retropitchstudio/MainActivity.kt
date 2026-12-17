@@ -11,6 +11,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
+import android.provider.DocumentsContract
+import android.app.AlertDialog
+import android.widget.EditText
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -24,6 +27,10 @@ import java.util.Locale
 
 class MainActivity : Activity() {
     private val tracks = mutableListOf<Track>()
+    private val playlists = linkedMapOf<String, MutableList<String>>()
+    private val activeQueue = mutableListOf<Track>()
+    private var selectedFolderTree: String? = null
+    private lateinit var playlistBox: LinearLayout
     private var player: MediaPlayer? = null
     private var equalizer: Equalizer? = null
     private var currentIndex = -1
@@ -46,7 +53,7 @@ class MainActivity : Activity() {
             val p = player
             if (prepared && p != null) {
                 try {
-                    seekBar.progress = p.currentPosition.coerceAtLeast(0)
+                    seekBar.progress = if (duration > 0) (p.currentPosition * 1000 / duration).coerceIn(0, 1000) else 0
                     timeLabel.text = "${clock(p.currentPosition)} / ${clock(duration)}"
                 } catch (_: Exception) { }
             }
@@ -61,8 +68,11 @@ class MainActivity : Activity() {
         window.statusBarColor = android.graphics.Color.rgb(25, 18, 43)
         window.navigationBarColor = android.graphics.Color.rgb(25, 18, 43)
         loadLibrary()
+        loadPlaylists()
+        loadSettings()
         buildInterface()
         renderLibrary()
+        renderPlaylists()
         handler.post(tick)
     }
 
@@ -142,8 +152,19 @@ class MainActivity : Activity() {
         libraryActions.addView(button("＋ Añadir música", true) { chooseAudio() }, weight())
         libraryActions.addView(button("Vaciar", false) { clearLibrary() }, weight())
         root.addView(libraryActions)
+        val folderActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        folderActions.addView(button("📁 Leer carpeta", true) { chooseMusicFolder() }, weight())
+        folderActions.addView(button("↻ Volver a escanear", false) { rescanMusicFolder() }, weight())
+        root.addView(folderActions)
         libraryBox = panel()
         root.addView(libraryBox)
+        root.addView(space(8))
+        root.addView(sectionTitle("LISTAS DE REPRODUCCIÓN"))
+        val playlistActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        playlistActions.addView(button("＋ Crear lista", true) { createPlaylist() }, weight())
+        root.addView(playlistActions)
+        playlistBox = panel()
+        root.addView(playlistBox)
 
         root.addView(space(10))
         root.addView(sectionTitle("CONTROL DE VELOCIDAD"))
@@ -152,6 +173,7 @@ class MainActivity : Activity() {
         speedPanel.addView(speedLabel)
         speedPanel.addView(slider(50, 200, 100) { value ->
             speed = value / 100f
+            saveSettings()
             speedLabel.text = String.format(Locale.US, "Velocidad: %.2f×", speed)
             applyPlaybackParams()
         })
@@ -164,6 +186,7 @@ class MainActivity : Activity() {
         pitchPanel.addView(pitchLabel)
         pitchPanel.addView(slider(50, 200, 100) { value ->
             pitch = value / 100f
+            saveSettings()
             pitchLabel.text = String.format(Locale.US, "Tono: %.2f×", pitch)
             applyPlaybackParams()
         }.apply { isEnabled = Build.VERSION.SDK_INT >= 23 })
@@ -241,7 +264,16 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated by Android; retained for API 21 compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_AUDIO || resultCode != Activity.RESULT_OK || data == null) return
+        if (resultCode != Activity.RESULT_OK || data == null) return
+        if (requestCode == REQUEST_FOLDER) {
+            val tree = data.data ?: return
+            try { contentResolver.takePersistableUriPermission(tree, data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)) } catch (_: Exception) { }
+            selectedFolderTree = tree.toString()
+            getSharedPreferences("retro_pitch", MODE_PRIVATE).edit().putString("music_folder", selectedFolderTree).apply()
+            scanMusicTree(tree)
+            return
+        }
+        if (requestCode != REQUEST_AUDIO) return
         val picked = mutableListOf<Uri>()
         data.clipData?.let { clip ->
             for (i in 0 until clip.itemCount) picked.add(clip.getItemAt(i).uri)
@@ -255,7 +287,7 @@ class MainActivity : Activity() {
         }
         saveLibrary()
         renderLibrary()
-        if (currentIndex < 0 && tracks.isNotEmpty()) playAt(0)
+        if (currentIndex < 0 && tracks.isNotEmpty()) playLibraryAt(0)
     }
 
     private fun queryTitle(uri: Uri): String {
@@ -280,7 +312,7 @@ class MainActivity : Activity() {
             val name = label("${index + 1}. ${track.title}", 0xFFFFE8C7.toInt(), 12f)
             name.maxLines = 2
             row.addView(name, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            row.addView(button("▶") { playAt(index) })
+            row.addView(button("▶") { playLibraryAt(index) })
             row.addView(button("×") {
                 if (index == currentIndex) stopPlayer()
                 tracks.removeAt(index)
@@ -292,19 +324,25 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun playLibraryAt(index: Int) {
+        activeQueue.clear()
+        activeQueue.addAll(tracks)
+        playAt(index)
+    }
+
     private fun playAt(index: Int) {
-        if (index !in tracks.indices) return
+        if (index !in activeQueue.indices) return
         stopPlayer()
         currentIndex = index
         prepared = false
-        trackLabel.text = tracks[index].title
+        trackLabel.text = activeQueue[index].title
         statusLabel.text = "Cargando pista…"
         seekBar.progress = 0
         timeLabel.text = "00:00 / 00:00"
         val mp = MediaPlayer()
         player = mp
         try {
-            mp.setDataSource(this, Uri.parse(tracks[index].uri))
+            mp.setDataSource(this, Uri.parse(activeQueue[index].uri))
             mp.setOnPreparedListener { ready ->
                 prepared = true
                 duration = ready.duration.coerceAtLeast(0)
@@ -315,7 +353,7 @@ class MainActivity : Activity() {
                 attachEqualizer(ready.audioSessionId)
                 applyPlaybackParams()
             }
-            mp.setOnCompletionListener { playAt(currentIndex + 1) }
+            mp.setOnCompletionListener { if (currentIndex + 1 < activeQueue.size) playAt(currentIndex + 1) else { playButton.text = "▶"; statusLabel.text = "Lista finalizada"; prepared = false } }
             mp.setOnErrorListener { _, _, _ ->
                 statusLabel.text = "No se pudo reproducir esta pista"
                 prepared = false
@@ -332,7 +370,7 @@ class MainActivity : Activity() {
     private fun togglePlayback() {
         val p = player
         if (p == null) {
-            if (tracks.isNotEmpty()) playAt(if (currentIndex >= 0) currentIndex else 0)
+            if (activeQueue.isNotEmpty()) playAt(if (currentIndex >= 0) currentIndex else 0) else if (tracks.isNotEmpty()) playLibraryAt(0)
             else chooseAudio()
             return
         }
@@ -404,6 +442,7 @@ class MainActivity : Activity() {
         trackLabel.text = "Selecciona canciones para comenzar"
         statusLabel.text = "Biblioteca vacía"
         duration = 0
+        activeQueue.clear()
         seekBar.progress = 0
         timeLabel.text = "00:00 / 00:00"
     }
@@ -427,6 +466,131 @@ class MainActivity : Activity() {
         } catch (_: Exception) { tracks.clear() }
     }
 
+
+    private fun chooseMusicFolder() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+        @Suppress("DEPRECATION")
+        startActivityForResult(intent, REQUEST_FOLDER)
+    }
+
+    private fun rescanMusicFolder() {
+        val value = selectedFolderTree ?: getSharedPreferences("retro_pitch", MODE_PRIVATE).getString("music_folder", null)
+        if (value == null) { chooseMusicFolder(); return }
+        selectedFolderTree = value
+        scanMusicTree(Uri.parse(value))
+    }
+
+    private fun scanMusicTree(tree: Uri) {
+        statusLabel.text = "Buscando música en las carpetas…"
+        val found = linkedMapOf<String, Track>()
+        var visited = 0
+        fun walk(parentId: String, depth: Int) {
+            if (depth > 12 || visited > 4000) return
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
+            val projection = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE)
+            try {
+                contentResolver.query(children, projection, null, null, null)?.use { cursor ->
+                    val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                    val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    val mimeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                    while (cursor.moveToNext() && visited++ < 4000) {
+                        val id = cursor.getString(idCol) ?: continue
+                        val name = cursor.getString(nameCol) ?: "Audio"
+                        val mime = cursor.getString(mimeCol)
+                        if (mime == DocumentsContract.Document.MIME_TYPE_DIR) walk(id, depth + 1)
+                        else if (mime?.startsWith("audio/") == true || name.substringAfterLast('.', "").lowercase(Locale.ROOT) in listOf("mp3","m4a","aac","flac","ogg","wav","opus","wma","3gp")) {
+                            val uri = DocumentsContract.buildDocumentUriUsingTree(tree, id)
+                            found[uri.toString()] = Track(uri.toString(), name.substringBeforeLast('.', name))
+                        }
+                    }
+                }
+            } catch (_: Exception) { }
+        }
+        try {
+            walk(DocumentsContract.getTreeDocumentId(tree), 0)
+            var added = 0
+            found.values.forEach { track -> if (tracks.none { it.uri == track.uri }) { tracks.add(track); added++ } }
+            saveLibrary()
+            renderLibrary()
+            statusLabel.text = "Escaneo completo: $added nuevas · " + found.size + " encontradas"
+            Toast.makeText(this, "Se añadieron $added canciones", Toast.LENGTH_LONG).show()
+            if (currentIndex < 0 && tracks.isNotEmpty()) playLibraryAt(0)
+        } catch (_: Exception) {
+            statusLabel.text = "No se pudo leer esta carpeta"
+            Toast.makeText(this, "No se pudo acceder a la carpeta seleccionada", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun createPlaylist() {
+        if (tracks.isEmpty()) { Toast.makeText(this, "Añade música antes de crear una lista", Toast.LENGTH_SHORT).show(); return }
+        val input = EditText(this).apply { hint = "Nombre de la lista" }
+        AlertDialog.Builder(this).setTitle("Nueva lista").setView(input)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Continuar") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isEmpty()) return@setPositiveButton
+                val checked = BooleanArray(tracks.size) { true }
+                AlertDialog.Builder(this).setTitle("Canciones de " + name)
+                    .setMultiChoiceItems(tracks.map { it.title }.toTypedArray(), checked) { _, which, isChecked -> checked[which] = isChecked }
+                    .setNegativeButton("Cancelar", null)
+                    .setPositiveButton("Guardar") { _, _ ->
+                        val uris = tracks.filterIndexed { index, _ -> checked[index] }.map { it.uri }.toMutableList()
+                        if (uris.isEmpty()) Toast.makeText(this, "Selecciona al menos una canción", Toast.LENGTH_SHORT).show()
+                        else { playlists[name] = uris; savePlaylists(); renderPlaylists() }
+                    }.show()
+            }.show()
+    }
+
+    private fun renderPlaylists() {
+        if (!::playlistBox.isInitialized) return
+        playlistBox.removeAllViews()
+        if (playlists.isEmpty()) { playlistBox.addView(label("Todavía no has creado listas.", 0xFFBDB3D5.toInt(), 12f)); return }
+        playlists.toList().forEach { (name, uris) ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            row.addView(label(name + " · " + uris.size + " pistas", 0xFFFFE8C7.toInt(), 12f), LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(button("▶") {
+                activeQueue.clear()
+                uris.forEach { uri -> tracks.firstOrNull { it.uri == uri }?.let { activeQueue.add(it) } }
+                if (activeQueue.isNotEmpty()) playAt(0) else Toast.makeText(this, "No hay canciones disponibles en esta lista", Toast.LENGTH_SHORT).show()
+            })
+            row.addView(button("×") {
+                AlertDialog.Builder(this).setMessage("¿Eliminar la lista " + name + "?")
+                    .setNegativeButton("Cancelar", null)
+                    .setPositiveButton("Eliminar") { _, _ -> playlists.remove(name); savePlaylists(); renderPlaylists() }.show()
+            })
+            playlistBox.addView(row)
+        }
+    }
+
+    private fun savePlaylists() {
+        val json = JSONObject()
+        playlists.forEach { (name, uris) -> json.put(name, JSONArray(uris)) }
+        getSharedPreferences("retro_pitch", MODE_PRIVATE).edit().putString("playlists", json.toString()).apply()
+    }
+
+    private fun loadPlaylists() {
+        try {
+            val raw = getSharedPreferences("retro_pitch", MODE_PRIVATE).getString("playlists", null) ?: return
+            val json = JSONObject(raw)
+            val keys = json.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val arr = json.getJSONArray(key)
+                playlists[key] = MutableList(arr.length()) { arr.getString(it) }
+            }
+        } catch (_: Exception) { playlists.clear() }
+    }
+
+    private fun saveSettings() {
+        getSharedPreferences("retro_pitch", MODE_PRIVATE).edit().putFloat("speed", speed).putFloat("pitch", pitch).apply()
+    }
+
+    private fun loadSettings() {
+        val prefs = getSharedPreferences("retro_pitch", MODE_PRIVATE)
+        speed = prefs.getFloat("speed", 1.0f).coerceIn(0.5f, 2.0f)
+        pitch = prefs.getFloat("pitch", 1.0f).coerceIn(0.5f, 2.0f)
+    }
+
     private fun clock(ms: Int): String = String.format(Locale.US, "%02d:%02d", ms / 60000, (ms / 1000) % 60)
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
@@ -436,5 +600,5 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    companion object { private const val REQUEST_AUDIO = 4102 }
+    companion object { private const val REQUEST_AUDIO = 4102; private const val REQUEST_FOLDER = 4103 }
 }
