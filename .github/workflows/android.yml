@@ -1,0 +1,57 @@
+name: Retro Pitch Studio Android CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK 35
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}" -name sdkmanager -type f | head -n 1)"
+          test -n "$SDKMANAGER"
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build APK
+        run: gradle --no-daemon assembleDebug
+      - name: Prepare and verify APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          cp app/build/outputs/apk/debug/app-debug.apk release/RetroPitchStudio.apk
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -v 4 release/RetroPitchStudio.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs release/RetroPitchStudio.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging release/RetroPitchStudio.apk | tee release/apk-badging.txt
+          grep -q "package: name='com.glowteddy.retropitchstudio'" release/apk-badging.txt
+          grep -q "sdkVersion:'21'" release/apk-badging.txt
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RetroPitchStudio
+          path: release/RetroPitchStudio.apk
+          if-no-files-found: error
+          retention-days: 14
