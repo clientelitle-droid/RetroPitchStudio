@@ -18,7 +18,6 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
-import androidx.core.view.setPadding
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
