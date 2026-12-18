@@ -653,13 +653,58 @@ class MainActivity : Activity() {
                 libraryBox.addView(label("Todavía no se han detectado carpetas. Pulsa «Biblioteca del dispositivo» o «Carpetas de música» para escanear.", 0xFFBDB3D5.toInt(), 13f))
                 return
             }
-            folderLibraries.forEach { (path, items) ->
-                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-                row.addView(label("▣  $path  ·  ${items.size} pistas", 0xFFFFE8C7.toInt(), 12f), LinearLayout.LayoutParams(0, -2, 1f))
-                row.addView(button("Abrir") { folderViewPath = path; renderLibrary() })
-                row.addView(button("▶") { activeQueue.clear(); activeQueue.addAll(items); playAt(0) })
-                libraryBox.addView(row)
+            val internalFolders = folderLibraries.filterKeys { it.contains("emulated", true) || it.contains("internal", true) }
+            val sdFolders = folderLibraries.filterKeys { it.contains("SD", true) || it.contains("external", true) || it.contains("XXXX", true) }
+            val otherFolders = folderLibraries.filterKeys { it !in internalFolders.keys && it !in sdFolders.keys }
+            fun folderSection(title: String, entries: Map<String, MutableList<Track>>) {
+                if (entries.isEmpty()) return
+                libraryBox.addView(label(title, 0xFFFF86C1.toInt(), 17f).apply {
+                    typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+                    setPadding(dp(8), dp(15), dp(4), dp(7))
+                })
+                entries.forEach { (folderPath, items) ->
+                    val card = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(dp(14), dp(12), dp(12), dp(12))
+                        background = android.graphics.drawable.GradientDrawable().apply {
+                            setColor(0xFF292333.toInt()); cornerRadius = dp(22).toFloat()
+                            setStroke(dp(1), 0xFF493A5C.toInt())
+                        }
+                        elevation = dp(2).toFloat()
+                    }
+                    val folderIcon = label("▰", 0xFF79B9FF.toInt(), 36f, Gravity.CENTER).apply {
+                        background = android.graphics.drawable.GradientDrawable().apply {
+                            setColor(0xFF203B60.toInt()); cornerRadius = dp(16).toFloat()
+                        }
+                    }
+                    card.addView(folderIcon, LinearLayout.LayoutParams(dp(66), dp(66)))
+                    val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(6), 0) }
+                    val shortName = folderPath.substringAfterLast(" / ").substringAfterLast("/")
+                    details.addView(label(shortName, 0xFFFFEBD0.toInt(), 15f).apply {
+                        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+                        maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                    })
+                    items.take(2).forEach { sample ->
+                        details.addView(label("♫  ${sample.title}", 0xFFBDB3D5.toInt(), 11f).apply {
+                            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                        })
+                    }
+                    details.addView(label("${items.size} canciones", 0xFF9E91B5.toInt(), 10f))
+                    card.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+                    card.setOnClickListener { folderViewPath = folderPath; renderLibrary() }
+                    card.setOnLongClickListener {
+                        activeQueue.clear(); activeQueue.addAll(items); playAt(0); true
+                    }
+                    libraryBox.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
+                        setMargins(dp(3), dp(5), dp(3), dp(7))
+                    })
+                }
             }
+            folderSection("Almacenamiento interno", internalFolders)
+            folderSection("Tarjeta SD", sdFolders)
+            folderSection("Otras ubicaciones", otherFolders)
+            libraryBox.addView(label("Toca una carpeta para abrirla · Mantén pulsado para reproducirla", 0xFF9E91B5.toInt(), 10f, Gravity.CENTER))
             return
         }
         if (tracks.isEmpty()) {
