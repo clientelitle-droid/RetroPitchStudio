@@ -36,6 +36,8 @@ class MainActivity : Activity() {
     private val favoriteUris = linkedSetOf<String>()
     private var shuffleEnabled = false
     private var skinIndex = 0
+    private var visibleTrackCount = 80
+    private val deviceTrackUris = linkedSetOf<String>()
     private var selectedFolderTree: String? = null
     private lateinit var playlistBox: LinearLayout
     private lateinit var eqBandsBox: LinearLayout
@@ -441,7 +443,7 @@ class MainActivity : Activity() {
         if (::statusLabel.isInitialized) statusLabel.text = "Cargando biblioteca musical del dispositivo…"
         Thread {
             val found = linkedMapOf<String, Track>()
-            val sources = listOf(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, MediaStore.Audio.Media.INTERNAL_CONTENT_URI)
+            val sources = listOf(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI)
             for (source in sources) {
                 try {
                     val projection = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.DISPLAY_NAME)
@@ -462,8 +464,11 @@ class MainActivity : Activity() {
             }
             handler.post {
                 var added = 0
-                found.values.forEach { track -> if (tracks.none { it.uri == track.uri }) { tracks.add(track); added++ } }
-                saveLibrary(); renderLibrary()
+                found.values.forEach { track ->
+                    deviceTrackUris.add(track.uri)
+                    if (tracks.none { it.uri == track.uri }) { tracks.add(track); added++ }
+                }
+                renderLibrary()
                 statusLabel.text = if (found.isEmpty()) "No se encontraron canciones en el dispositivo" else "Biblioteca lista · ${tracks.size} canciones · $added nuevas"
                 Toast.makeText(this, "Biblioteca actualizada: ${tracks.size} canciones", Toast.LENGTH_SHORT).show()
             }
@@ -570,7 +575,9 @@ class MainActivity : Activity() {
             libraryBox.addView(label("Tu biblioteca está vacía. Pulsa «Añadir música».", 0xFFBDB3D5.toInt(), 13f))
             return
         }
+        val end = minOf(tracks.size, visibleTrackCount)
         tracks.forEachIndexed { index, track ->
+            if (index >= end) return@forEachIndexed
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             val name = label("${index + 1}. ${track.title}", 0xFFFFE8C7.toInt(), 12f)
             name.maxLines = 2
@@ -584,6 +591,12 @@ class MainActivity : Activity() {
                 saveLibrary(); renderLibrary()
             })
             libraryBox.addView(row)
+        }
+        if (end < tracks.size) {
+            libraryBox.addView(button("Mostrar más canciones · ${tracks.size - end} restantes", false) {
+                visibleTrackCount = minOf(tracks.size, visibleTrackCount + 80)
+                renderLibrary()
+            })
         }
     }
 
@@ -796,6 +809,8 @@ class MainActivity : Activity() {
     private fun clearLibrary() {
         stopPlayer()
         tracks.clear()
+        deviceTrackUris.clear()
+        visibleTrackCount = 80
         currentIndex = -1
         saveLibrary()
         renderLibrary()
@@ -809,7 +824,7 @@ class MainActivity : Activity() {
 
     private fun saveLibrary() {
         val array = JSONArray()
-        tracks.forEach { track ->
+        tracks.filter { it.uri !in deviceTrackUris }.forEach { track ->
             array.put(JSONObject().put("uri", track.uri).put("title", track.title))
         }
         getSharedPreferences("retro_pitch", MODE_PRIVATE).edit().putString("library", array.toString()).apply()
