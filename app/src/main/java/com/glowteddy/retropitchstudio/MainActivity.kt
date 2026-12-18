@@ -1453,10 +1453,10 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         handler.removeCallbacks(tick)
-        val stillPlaying = try { prepared && player?.isPlaying == true } catch (_: Exception) { false }
-        if (!stillPlaying) stopPlayer()
-        // A MediaSession callback captures this Activity. Always release it when
-        // the Activity is destroyed; the foreground service/player can continue.
+        // Activity recreation (rotation, returning from another screen, etc.)
+        // must not destroy a paused or still-preparing track. The foreground
+        // playback service keeps the MediaPlayer alive; explicit user Stop,
+        // queue completion and playback errors still release it through stopPlayer().
         mediaSession?.isActive = false
         mediaSession?.release()
         mediaSession = null
