@@ -97,6 +97,12 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        player = PlaybackKeepAliveService.activePlayer
+        prepared = PlaybackKeepAliveService.activePrepared
+        currentIndex = PlaybackKeepAliveService.activeIndex
+        activeQueue.clear()
+        activeQueue.addAll(PlaybackKeepAliveService.activeQueueSnapshot.map { Track(it.uri, it.title) })
+        duration = PlaybackKeepAliveService.activeDuration
         initializeMediaSession()
         window.statusBarColor = android.graphics.Color.rgb(25, 18, 43)
         window.navigationBarColor = android.graphics.Color.rgb(25, 18, 43)
@@ -106,6 +112,7 @@ class MainActivity : Activity() {
         loadSettings()
         loadSelectedMusicFolders()
         buildInterface()
+        restoreRetainedPlayback()
         renderLibrary()
         renderPlaylists()
         handler.post(tick)
@@ -126,6 +133,23 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleMediaIntent(intent)
+    }
+
+    private fun restoreRetainedPlayback() {
+        val retained = player ?: return
+        if (!prepared) return
+        try {
+            duration = retained.duration.coerceAtLeast(0)
+            if (currentIndex in activeQueue.indices) trackLabel.text = activeQueue[currentIndex].title
+            playButton.text = if (retained.isPlaying) "Ⅱ" else "▶"
+            statusLabel.text = if (retained.isPlaying) "Reproduciendo" else "En pausa"
+            attachEqualizer(retained.audioSessionId)
+            applyPlaybackParams()
+            publishMediaState()
+        } catch (_: Exception) {
+            player = null
+            prepared = false
+        }
     }
 
     private fun startPlaybackKeepAlive() {
@@ -913,6 +937,12 @@ class MainActivity : Activity() {
         timeLabel.text = "00:00 / 00:00"
         val mp = MediaPlayer()
         player = mp
+        PlaybackKeepAliveService.activePlayer = mp
+        PlaybackKeepAliveService.activePrepared = false
+        PlaybackKeepAliveService.activeIndex = currentIndex
+        PlaybackKeepAliveService.activeQueueSnapshot = activeQueue.map {
+            PlaybackKeepAliveService.TrackSnapshot(it.uri, it.title)
+        }
         try {
             // Keep the CPU awake while audio is playing. Without this, some
             // devices can suspend playback after the screen turns off.
@@ -920,7 +950,9 @@ class MainActivity : Activity() {
             mp.setDataSource(this, Uri.parse(activeQueue[index].uri))
             mp.setOnPreparedListener { ready ->
                 prepared = true
+                PlaybackKeepAliveService.activePrepared = true
                 duration = ready.duration.coerceAtLeast(0)
+                PlaybackKeepAliveService.activeDuration = duration
                 seekBar.progress = 0
                 ready.start()
                 playButton.text = "Ⅱ"
@@ -939,6 +971,7 @@ class MainActivity : Activity() {
             mp.setOnErrorListener { _, _, _ ->
                 statusLabel.text = "No se pudo reproducir esta pista"
                 prepared = false
+                PlaybackKeepAliveService.activePrepared = false
                 stopPlaybackKeepAlive()
                 publishMediaState()
                 true
@@ -1130,6 +1163,11 @@ class MainActivity : Activity() {
         try { player?.stop() } catch (_: Exception) { }
         try { player?.release() } catch (_: Exception) { }
         player = null
+        PlaybackKeepAliveService.activePlayer = null
+        PlaybackKeepAliveService.activePrepared = false
+        PlaybackKeepAliveService.activeDuration = 0
+        PlaybackKeepAliveService.activeIndex = -1
+        PlaybackKeepAliveService.activeQueueSnapshot = emptyList()
         stopPlaybackKeepAlive()
         try { equalizer?.release() } catch (_: Exception) { }
         equalizer = null
