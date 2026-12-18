@@ -915,7 +915,13 @@ class MainActivity : Activity() {
                 startPlaybackKeepAlive()
                 publishMediaState()
             }
-            mp.setOnCompletionListener { if (activeQueue.isNotEmpty() && (shuffleEnabled || currentIndex + 1 < activeQueue.size)) playNext() else { playButton.text = "▶"; statusLabel.text = "Lista finalizada"; prepared = false; stopPlaybackKeepAlive(); publishMediaState() } }
+            mp.setOnCompletionListener {
+                if (activeQueue.isNotEmpty() && (shuffleEnabled || currentIndex + 1 < activeQueue.size)) {
+                    playNext()
+                } else {
+                    finishQueuePlayback()
+                }
+            }
             mp.setOnErrorListener { _, _, _ ->
                 statusLabel.text = "No se pudo reproducir esta pista"
                 prepared = false
@@ -936,11 +942,30 @@ class MainActivity : Activity() {
         val next = if (shuffleEnabled && activeQueue.size > 1) {
             (activeQueue.indices.filter { it != currentIndex }).random()
         } else currentIndex + 1
-        if (next in activeQueue.indices) playAt(next) else {
-            playButton.text = "▶"
-            statusLabel.text = "Lista finalizada"
-            prepared = false
+        if (next in activeQueue.indices) playAt(next) else finishQueuePlayback()
+    }
+
+    /**
+     * Keep the final track selected and the player ready at its beginning.
+     * MediaPlayer can be started again from PlaybackCompleted after seekTo(0),
+     * so the main play control remains responsive instead of being stranded
+     * in a non-prepared state.
+     */
+    private fun finishQueuePlayback() {
+        val p = player
+        if (p != null && prepared) {
+            try { p.seekTo(0) } catch (_: Exception) { }
         }
+        if (::seekBar.isInitialized) seekBar.progress = 0
+        if (::timeLabel.isInitialized) timeLabel.text = "00:00 / ${clock(duration)}"
+        playButtonOrNull("▶")
+        statusLabelOrNull("Carpeta finalizada · última pista detenida")
+        stopPlaybackKeepAlive()
+        publishMediaState()
+    }
+
+    private fun statusLabelOrNull(value: String) {
+        if (::statusLabel.isInitialized) statusLabel.text = value
     }
 
     private fun toggleFavorite(track: Track) {
