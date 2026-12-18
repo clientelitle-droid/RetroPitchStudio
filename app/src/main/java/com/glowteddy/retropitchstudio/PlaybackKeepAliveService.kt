@@ -20,8 +20,7 @@ class PlaybackKeepAliveService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val notification = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL_ID)
-            else @Suppress("DEPRECATION") Notification.Builder(this)
+        val notification = createNotificationBuilder()
         val built = notification
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle("Retro Pitch Studio")
@@ -32,6 +31,11 @@ class PlaybackKeepAliveService : Service() {
         startForeground(NOTIFICATION_ID, built)
         return START_NOT_STICKY
     }
+
+    @Suppress("DEPRECATION")
+    private fun createNotificationBuilder(): Notification.Builder =
+        if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL_ID)
+        else Notification.Builder(this)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
