@@ -109,8 +109,32 @@ class MainActivity : Activity() {
         renderPlaylists()
         handler.post(tick)
         requestMusicAccess()
+        handleMediaIntent(intent)
     }
 
+
+    private fun handleMediaIntent(intent: Intent?) {
+        when (intent?.action) {
+            "com.glowteddy.retropitchstudio.MEDIA_PREVIOUS" -> playAt((currentIndex - 1).coerceAtLeast(0))
+            "com.glowteddy.retropitchstudio.MEDIA_PLAY_PAUSE" -> togglePlayback()
+            "com.glowteddy.retropitchstudio.MEDIA_NEXT" -> playNext()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleMediaIntent(intent)
+    }
+
+    private fun startPlaybackKeepAlive() {
+        val serviceIntent = Intent(this, PlaybackKeepAliveService::class.java)
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent) else startService(serviceIntent)
+    }
+
+    private fun stopPlaybackKeepAlive() {
+        stopService(Intent(this, PlaybackKeepAliveService::class.java))
+    }
 
     private fun initializeMediaSession() {
         createMediaNotificationChannel()
@@ -178,8 +202,7 @@ class MainActivity : Activity() {
             this, 7303, Intent(this, MainActivity::class.java),
             if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE else PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, mediaChannelId)
-            else @Suppress("DEPRECATION") Notification.Builder(this)
+        val builder = createMediaNotificationBuilder()
         builder
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle(current.title)
@@ -208,6 +231,11 @@ class MainActivity : Activity() {
         (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
             .notify(mediaNotificationId, builder.build())
     }
+
+    @Suppress("DEPRECATION")
+    private fun createMediaNotificationBuilder(): Notification.Builder =
+        if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, mediaChannelId)
+        else Notification.Builder(this)
 
     private fun mediaActionPendingIntent(requestCode: Int, action: String): PendingIntent {
         val intent = Intent(this, MediaControlReceiver::class.java).setAction(action)
@@ -884,9 +912,10 @@ class MainActivity : Activity() {
                 statusLabel.text = "Reproduciendo"
                 attachEqualizer(ready.audioSessionId)
                 applyPlaybackParams()
+                startPlaybackKeepAlive()
                 publishMediaState()
             }
-            mp.setOnCompletionListener { if (activeQueue.isNotEmpty() && (shuffleEnabled || currentIndex + 1 < activeQueue.size)) playNext() else { playButton.text = "▶"; statusLabel.text = "Lista finalizada"; prepared = false; publishMediaState() } }
+            mp.setOnCompletionListener { if (activeQueue.isNotEmpty() && (shuffleEnabled || currentIndex + 1 < activeQueue.size)) playNext() else { playButton.text = "▶"; statusLabel.text = "Lista finalizada"; prepared = false; stopPlaybackKeepAlive(); publishMediaState() } }
             mp.setOnErrorListener { _, _, _ ->
                 statusLabel.text = "No se pudo reproducir esta pista"
                 prepared = false
@@ -1059,6 +1088,7 @@ class MainActivity : Activity() {
         try { player?.stop() } catch (_: Exception) { }
         try { player?.release() } catch (_: Exception) { }
         player = null
+        stopPlaybackKeepAlive()
         try { equalizer?.release() } catch (_: Exception) { }
         equalizer = null
         playButtonOrNull("▶")
@@ -1323,7 +1353,13 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         handler.removeCallbacks(tick)
-        stopPlayer()
+        val stillPlaying = try { prepared && player?.isPlaying == true } catch (_: Exception) { false }
+        if (!stillPlaying) {
+            stopPlayer()
+            mediaSession?.isActive = false
+            mediaSession?.release()
+            mediaSession = null
+        }
         super.onDestroy()
     }
 
