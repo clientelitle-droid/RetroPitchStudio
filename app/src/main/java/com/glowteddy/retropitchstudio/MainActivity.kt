@@ -42,6 +42,7 @@ class MainActivity : Activity() {
     private var folderViewPath: String? = null
     private var showFolderCollections = false
     private var selectedFolderTree: String? = null
+    private val selectedFolderTrees = linkedSetOf<String>()
     private lateinit var playlistBox: LinearLayout
     private lateinit var eqBandsBox: LinearLayout
     private var player: MediaPlayer? = null
@@ -89,6 +90,7 @@ class MainActivity : Activity() {
         loadPlaylists()
         loadFavorites()
         loadSettings()
+        loadSelectedMusicFolders()
         buildInterface()
         renderLibrary()
         renderPlaylists()
@@ -323,7 +325,7 @@ class MainActivity : Activity() {
         libraryActions.addView(button("＋ Añadir archivos", false) { chooseAudio() }, weight())
         libraryPage.addView(libraryActions)
         val folderActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        folderActions.addView(button("▣ Elegir carpeta", true) { chooseMusicFolder() }, weight())
+        folderActions.addView(button("▣ Carpetas de música", true) { showLibrarySettings() }, weight())
         folderActions.addView(button("↻ Reescanear", false) { rescanMusicFolder() }, weight())
         libraryPage.addView(folderActions)
         libraryPage.addView(button("▦ Ver carpetas por separado", false) {
@@ -593,8 +595,9 @@ class MainActivity : Activity() {
             val tree = data.data ?: return
             try { contentResolver.takePersistableUriPermission(tree, data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)) } catch (_: Exception) { }
             selectedFolderTree = tree.toString()
-            getSharedPreferences("retro_pitch", MODE_PRIVATE).edit().putString("music_folder", selectedFolderTree).apply()
-            scanMusicTree(tree)
+            selectedFolderTrees.add(selectedFolderTree!!)
+            saveSelectedMusicFolders()
+            rescanMusicFolder()
             return
         }
         if (requestCode != REQUEST_AUDIO) return
@@ -946,62 +949,98 @@ class MainActivity : Activity() {
         startActivityForResult(intent, REQUEST_FOLDER)
     }
 
-    private fun rescanMusicFolder() {
-        val value = selectedFolderTree ?: getSharedPreferences("retro_pitch", MODE_PRIVATE).getString("music_folder", null)
-        if (value == null) { chooseMusicFolder(); return }
-        selectedFolderTree = value
-        scanMusicTree(Uri.parse(value))
+    private fun loadSelectedMusicFolders() {
+        val prefs = getSharedPreferences("retro_pitch", MODE_PRIVATE)
+        selectedFolderTrees.clear()
+        try {
+            val raw = prefs.getString("music_folders", null)
+            if (!raw.isNullOrBlank()) {
+                val values = JSONArray(raw)
+                for (i in 0 until values.length()) selectedFolderTrees.add(values.getString(i))
+            }
+        } catch (_: Exception) { }
+        prefs.getString("music_folder", null)?.let { selectedFolderTrees.add(it) }
     }
 
-    private fun scanMusicTree(tree: Uri) {
-        statusLabel.text = "Leyendo carpetas por separado…"
+    private fun saveSelectedMusicFolders() {
+        getSharedPreferences("retro_pitch", MODE_PRIVATE).edit()
+            .putString("music_folders", JSONArray(selectedFolderTrees.toList()).toString())
+            .putString("music_folder", selectedFolderTrees.lastOrNull()).apply()
+    }
+
+    private fun showLibrarySettings() {
+        val options = arrayOf("Añadir carpeta del almacenamiento interno o SD", "Quitar todas las carpetas seleccionadas", "Volver a escanear biblioteca")
+        AlertDialog.Builder(this).setTitle("Configuración de biblioteca")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> chooseMusicFolder()
+                    1 -> {
+                        selectedFolderTrees.clear()
+                        saveSelectedMusicFolders()
+                        folderLibraries.clear()
+                        folderViewPath = null
+                        renderLibrary()
+                        Toast.makeText(this, "Se quitaron las carpetas seleccionadas", Toast.LENGTH_SHORT).show()
+                    }
+                    2 -> rescanMusicFolder()
+                }
+            }.setNegativeButton("Cerrar", null).show()
+    }
+
+    private fun rescanMusicFolder() {
+        if (selectedFolderTrees.isEmpty()) loadSelectedMusicFolders()
+        if (selectedFolderTrees.isEmpty()) { chooseMusicFolder(); return }
+        scanMusicTrees(selectedFolderTrees.toList())
+    }
+
+    private fun scanMusicTree(tree: Uri) = scanMusicTrees(listOf(tree.toString()))
+
+    private fun scanMusicTrees(treeValues: List<String>) {
+        statusLabel.text = "Leyendo carpetas seleccionadas…"
         Thread {
-            val grouped = linkedMapOf<String, MutableList<Track>>()
-            var visited = 0
+            val combined = linkedMapOf<String, MutableList<Track>>()
             val audioExtensions = setOf("mp3", "m4a", "aac", "flac", "ogg", "wav", "opus", "wma", "3gp")
-            fun walk(parentId: String, depth: Int, path: String) {
-                if (depth > 12 || visited >= 4000) return
-                val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
-                val projection = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE)
-                try {
-                    contentResolver.query(children, projection, null, null, null)?.use { cursor ->
-                        val idCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-                        val nameCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-                        val mimeCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
-                        while (cursor.moveToNext() && visited < 4000) {
-                            visited++
-                            val id = cursor.getString(idCol) ?: continue
-                            val name = cursor.getString(nameCol) ?: "Audio"
-                            val mime = cursor.getString(mimeCol)
-                            if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-                                val childPath = if (path.isBlank()) name else "$path / $name"
-                                walk(id, depth + 1, childPath)
-                            } else if (mime?.startsWith("audio/") == true || name.substringAfterLast('.', "").lowercase(Locale.ROOT) in audioExtensions) {
-                                val uri = DocumentsContract.buildDocumentUriUsingTree(tree, id)
-                                val folderName = path.ifBlank { "Carpeta principal" }
-                                grouped.getOrPut(folderName) { mutableListOf() }.add(Track(uri.toString(), name.substringBeforeLast('.', name)))
+            treeValues.forEach { value ->
+                val tree = Uri.parse(value)
+                val rootName = try { DocumentsContract.getTreeDocumentId(tree).substringAfterLast(":").substringAfterLast("/").ifBlank { "Almacenamiento" } } catch (_: Exception) { "Carpeta seleccionada" }
+                var visited = 0
+                fun walk(parentId: String, depth: Int, path: String) {
+                    if (depth > 12 || visited >= 4000) return
+                    val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
+                    val projection = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE)
+                    try {
+                        contentResolver.query(children, projection, null, null, null)?.use { cursor ->
+                            val idCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                            val nameCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                            val mimeCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                            while (cursor.moveToNext() && visited < 4000) {
+                                visited++
+                                val id = cursor.getString(idCol) ?: continue
+                                val name = cursor.getString(nameCol) ?: "Audio"
+                                val mime = cursor.getString(mimeCol)
+                                if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                                    val childPath = if (path.isBlank()) name else "$path / $name"
+                                    walk(id, depth + 1, childPath)
+                                } else if (mime?.startsWith("audio/") == true || name.substringAfterLast(".", "").lowercase(Locale.ROOT) in audioExtensions) {
+                                    val uri = DocumentsContract.buildDocumentUriUsingTree(tree, id)
+                                    val folderName = if (path.isBlank()) "$rootName / Carpeta principal" else "$rootName / $path"
+                                    combined.getOrPut(folderName) { mutableListOf() }.add(Track(uri.toString(), name.substringBeforeLast(".", name)))
+                                }
                             }
                         }
-                    }
-                } catch (_: Exception) { }
+                    } catch (_: Exception) { }
+                }
+                try { walk(DocumentsContract.getTreeDocumentId(tree), 0, "") } catch (_: Exception) { }
             }
-            try {
-                walk(DocumentsContract.getTreeDocumentId(tree), 0, "")
-                handler.post {
-                    folderLibraries.clear()
-                    grouped.forEach { (name, items) -> folderLibraries[name] = items }
-                    showFolderCollections = true
-                    folderViewPath = null
-                    renderLibrary()
-                    val total = grouped.values.sumOf { it.size }
-                    statusLabel.text = "Carpetas separadas: ${grouped.size} · canciones: $total"
-                    Toast.makeText(this, "${grouped.size} carpetas · $total canciones", Toast.LENGTH_LONG).show()
-                }
-            } catch (_: Exception) {
-                handler.post {
-                    statusLabel.text = "No se pudo leer esta carpeta"
-                    Toast.makeText(this, "No se pudo acceder a la carpeta seleccionada", Toast.LENGTH_LONG).show()
-                }
+            handler.post {
+                folderLibraries.clear()
+                combined.forEach { (name, items) -> folderLibraries[name] = items }
+                showFolderCollections = true
+                folderViewPath = null
+                renderLibrary()
+                val total = combined.values.sumOf { it.size }
+                statusLabel.text = "Carpetas: ${combined.size} · canciones: $total"
+                Toast.makeText(this, "${treeValues.size} ubicaciones · ${combined.size} carpetas · $total canciones", Toast.LENGTH_LONG).show()
             }
         }.start()
     }
