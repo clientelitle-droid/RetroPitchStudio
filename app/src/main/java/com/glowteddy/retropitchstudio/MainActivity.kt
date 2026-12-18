@@ -7,6 +7,14 @@ import android.content.pm.PackageManager
 import android.content.ContentUris
 import android.media.MediaPlayer
 import android.media.PlaybackParams
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.media.MediaMetadata
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
 import android.media.audiofx.Equalizer
 import android.net.Uri
 import android.os.Build
@@ -46,6 +54,10 @@ class MainActivity : Activity() {
     private lateinit var playlistBox: LinearLayout
     private lateinit var eqBandsBox: LinearLayout
     private var player: MediaPlayer? = null
+    private var mediaSession: MediaSession? = null
+    private val mediaNotificationId = 7301
+    private val mediaChannelId = "retro_pitch_playback"
+
     private var equalizer: Equalizer? = null
     private var currentIndex = -1
     private var prepared = false
@@ -84,6 +96,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        initializeMediaSession()
         window.statusBarColor = android.graphics.Color.rgb(25, 18, 43)
         window.navigationBarColor = android.graphics.Color.rgb(25, 18, 43)
         loadLibrary()
@@ -96,6 +109,112 @@ class MainActivity : Activity() {
         renderPlaylists()
         handler.post(tick)
         requestMusicAccess()
+    }
+
+
+    private fun initializeMediaSession() {
+        createMediaNotificationChannel()
+        mediaSession = MediaSession(this, "RetroPitchStudio").apply {
+            setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
+            setCallback(object : MediaSession.Callback() {
+                override fun onPlay() { if (player == null) togglePlayback() else if (prepared && player?.isPlaying == false) togglePlayback() }
+                override fun onPause() { if (prepared && player?.isPlaying == true) togglePlayback() }
+                override fun onSkipToNext() { playNext() }
+                override fun onSkipToPrevious() { playAt((currentIndex - 1).coerceAtLeast(0)) }
+                override fun onSeekTo(pos: Long) {
+                    if (prepared && duration > 0) {
+                        try { player?.seekTo(pos.coerceIn(0L, duration.toLong()).toInt()) } catch (_: Exception) { }
+                        publishMediaState()
+                    }
+                }
+            })
+            setSessionActivity(PendingIntent.getActivity(
+                this@MainActivity, 7302,
+                Intent(this@MainActivity, MainActivity::class.java),
+                if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE else PendingIntent.FLAG_UPDATE_CURRENT
+            ))
+        }
+    }
+
+    private fun createMediaNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.createNotificationChannel(NotificationChannel(
+                mediaChannelId, "Reproducción de música", NotificationManager.IMPORTANCE_LOW
+            ).apply { description = "Controles de Retro Pitch Studio" })
+        }
+    }
+
+    private fun publishMediaState() {
+        val session = mediaSession ?: return
+        val current = activeQueue.getOrNull(currentIndex)
+        val playing = try { prepared && player?.isPlaying == true } catch (_: Exception) { false }
+        val actions = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
+            PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT or
+            PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_SEEK_TO
+        session.setMetadata(
+            MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, current?.title ?: "Retro Pitch Studio")
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, "Retro Pitch Studio")
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, duration.toLong().coerceAtLeast(0L))
+                .build()
+        )
+        val position = try { player?.currentPosition?.toLong() ?: 0L } catch (_: Exception) { 0L }
+        session.setPlaybackState(PlaybackState.Builder()
+            .setActions(actions)
+            .setState(
+                if (playing) PlaybackState.STATE_PLAYING
+                else if (prepared) PlaybackState.STATE_PAUSED
+                else PlaybackState.STATE_NONE,
+                position,
+                if (playing) speed else 0f
+            ).build())
+        session.isActive = current != null
+        if (current == null) {
+            (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(mediaNotificationId)
+            return
+        }
+        val openApp = PendingIntent.getActivity(
+            this, 7303, Intent(this, MainActivity::class.java),
+            if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE else PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, mediaChannelId)
+            else @Suppress("DEPRECATION") Notification.Builder(this)
+        builder
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle(current.title)
+            .setContentText("Retro Pitch Studio")
+            .setContentIntent(openApp)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setCategory(Notification.CATEGORY_TRANSPORT)
+            .setOnlyAlertOnce(true)
+            .setOngoing(playing)
+            .addAction(Notification.Action.Builder(
+                android.R.drawable.ic_media_previous, "Anterior",
+                mediaActionPendingIntent(7304, "previous")
+            ).build())
+            .addAction(Notification.Action.Builder(
+                if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
+                if (playing) "Pausar" else "Reproducir",
+                mediaActionPendingIntent(7305, "play_pause")
+            ).build())
+            .addAction(Notification.Action.Builder(
+                android.R.drawable.ic_media_next, "Siguiente",
+                mediaActionPendingIntent(7306, "next")
+            ).build())
+            .setStyle(Notification.MediaStyle()
+                .setMediaSession(session.sessionToken)
+                .setShowActionsInCompactView(0, 1, 2))
+        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+            .notify(mediaNotificationId, builder.build())
+    }
+
+    private fun mediaActionPendingIntent(requestCode: Int, action: String): PendingIntent {
+        val intent = Intent(this, MediaControlReceiver::class.java).setAction(action)
+        return PendingIntent.getBroadcast(
+            this, requestCode, intent,
+            if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE else PendingIntent.FLAG_UPDATE_CURRENT
+        )
     }
 
     private fun buildInterface() {
@@ -257,6 +376,7 @@ class MainActivity : Activity() {
                 override fun onStartTrackingTouch(bar: SeekBar?) {}
                 override fun onStopTrackingTouch(bar: SeekBar?) {
                     if (prepared && duration > 0) player?.seekTo(duration * seekBar.progress / 1000)
+                    publishMediaState()
                 }
             })
         }
@@ -764,13 +884,16 @@ class MainActivity : Activity() {
                 statusLabel.text = "Reproduciendo"
                 attachEqualizer(ready.audioSessionId)
                 applyPlaybackParams()
+                publishMediaState()
             }
-            mp.setOnCompletionListener { if (activeQueue.isNotEmpty() && (shuffleEnabled || currentIndex + 1 < activeQueue.size)) playNext() else { playButton.text = "▶"; statusLabel.text = "Lista finalizada"; prepared = false } }
+            mp.setOnCompletionListener { if (activeQueue.isNotEmpty() && (shuffleEnabled || currentIndex + 1 < activeQueue.size)) playNext() else { playButton.text = "▶"; statusLabel.text = "Lista finalizada"; prepared = false; publishMediaState() } }
             mp.setOnErrorListener { _, _, _ ->
                 statusLabel.text = "No se pudo reproducir esta pista"
                 prepared = false
+                publishMediaState()
                 true
             }
+            publishMediaState()
             mp.prepareAsync()
         } catch (e: Exception) {
             statusLabel.text = "Error al abrir el audio"
@@ -824,6 +947,7 @@ class MainActivity : Activity() {
             } else {
                 p.start(); playButton.text = "Ⅱ"; statusLabel.text = "Reproduciendo"
             }
+            publishMediaState()
         } catch (_: Exception) { }
     }
 
@@ -938,6 +1062,7 @@ class MainActivity : Activity() {
         try { equalizer?.release() } catch (_: Exception) { }
         equalizer = null
         playButtonOrNull("▶")
+        publishMediaState()
     }
 
     private fun playButtonOrNull(value: String) {
