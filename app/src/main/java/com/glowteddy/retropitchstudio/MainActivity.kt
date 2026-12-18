@@ -21,6 +21,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.OpenableColumns
 import android.provider.MediaStore
 import android.provider.DocumentsContract
@@ -238,8 +239,14 @@ class MainActivity : Activity() {
         else Notification.Builder(this)
 
     private fun mediaActionPendingIntent(requestCode: Int, action: String): PendingIntent {
-        val intent = Intent(this, MediaControlReceiver::class.java).setAction(action)
-        return PendingIntent.getBroadcast(
+        // A notification action is a user-initiated activity launch. Sending it
+        // directly to the singleTop activity avoids a background BroadcastReceiver
+        // trying to start an Activity, which Android may restrict.
+        val intent = Intent(this, MainActivity::class.java).apply {
+            this.action = "com.glowteddy.retropitchstudio.MEDIA_${action.uppercase(Locale.ROOT)}"
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        return PendingIntent.getActivity(
             this, requestCode, intent,
             if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE else PendingIntent.FLAG_UPDATE_CURRENT
         )
@@ -556,6 +563,12 @@ class MainActivity : Activity() {
         val navButtons = mutableListOf<Button>()
         val labels = listOf("⌂\nInicio", "♫\nMúsica", "▤\nListas", "☼\nStudio")
         fun selectPage(index: Int) {
+            // The Música tab doubles as the folder-list return action. This
+            // removes the in-list back button while keeping folder navigation.
+            if (index == 1 && folderViewPath != null) {
+                folderViewPath = null
+                renderLibrary()
+            }
             pages.forEachIndexed { i, page ->
                 val scroll = pageHost.getChildAt(i)
                 scroll.visibility = if (i == index) View.VISIBLE else View.GONE
@@ -783,7 +796,6 @@ class MainActivity : Activity() {
         if (showFolderCollections) {
             val opened = folderViewPath
             if (opened != null) {
-                libraryBox.addView(button("← Volver a carpetas", false) { folderViewPath = null; renderLibrary() })
                 libraryBox.addView(label(opened, 0xFFFFE8C7.toInt(), 15f))
                 val folderTracks = folderLibraries[opened].orEmpty()
                 folderTracks.forEachIndexed { index, track ->
@@ -902,6 +914,9 @@ class MainActivity : Activity() {
         val mp = MediaPlayer()
         player = mp
         try {
+            // Keep the CPU awake while audio is playing. Without this, some
+            // devices can suspend playback after the screen turns off.
+            mp.setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
             mp.setDataSource(this, Uri.parse(activeQueue[index].uri))
             mp.setOnPreparedListener { ready ->
                 prepared = true
