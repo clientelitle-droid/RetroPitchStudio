@@ -451,19 +451,38 @@ class MainActivity : Activity() {
         if (::statusLabel.isInitialized) statusLabel.text = "Cargando biblioteca musical del dispositivo…"
         Thread {
             val found = linkedMapOf<String, Track>()
+            val deviceFolders = linkedMapOf<String, MutableList<Track>>()
             val sources = listOf(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI)
             for (source in sources) {
                 try {
-                    val projection = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.DISPLAY_NAME)
-                    contentResolver.query(source, projection, MediaStore.Audio.Media.IS_MUSIC + " != 0", null, MediaStore.Audio.Media.TITLE + " COLLATE NOCASE ASC")?.use { cursor ->
+                    val projection = mutableListOf(
+                        MediaStore.Audio.Media._ID,
+                        MediaStore.Audio.Media.TITLE,
+                        MediaStore.Audio.Media.DISPLAY_NAME,
+                        MediaStore.Audio.Media.BUCKET_DISPLAY_NAME,
+                        MediaStore.Audio.Media.DATA
+                    )
+                    if (Build.VERSION.SDK_INT >= 29) projection.add(MediaStore.Audio.Media.RELATIVE_PATH)
+                    contentResolver.query(source, projection.toTypedArray(), MediaStore.Audio.Media.IS_MUSIC + " != 0", null, MediaStore.Audio.Media.TITLE + " COLLATE NOCASE ASC")?.use { cursor ->
                         val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
                         val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
                         val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
+                        val bucketCol = cursor.getColumnIndex(MediaStore.Audio.Media.BUCKET_DISPLAY_NAME)
+                        val dataCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
+                        val relativeCol = if (Build.VERSION.SDK_INT >= 29) cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH) else -1
                         while (cursor.moveToNext()) {
                             val id = cursor.getLong(idCol)
                             val title = cursor.getString(titleCol) ?: cursor.getString(nameCol) ?: "Pista de audio"
                             val uri = ContentUris.withAppendedId(source, id).toString()
                             found[uri] = Track(uri, title)
+                            val relativePath = if (relativeCol >= 0) cursor.getString(relativeCol)?.trimEnd('/') else null
+                            val legacyPath = if (dataCol >= 0) cursor.getString(dataCol)?.substringBeforeLast('/', "") else null
+                            val bucket = if (bucketCol >= 0) cursor.getString(bucketCol) else null
+                            val folder = relativePath?.takeIf { it.isNotBlank() }
+                                ?: legacyPath?.takeIf { it.isNotBlank() }
+                                ?: bucket?.takeIf { it.isNotBlank() }
+                                ?: "Carpeta no identificada"
+                            deviceFolders.getOrPut(folder) { mutableListOf() }.add(Track(uri, title))
                         }
                     }
                 } catch (_: SecurityException) {
@@ -476,6 +495,8 @@ class MainActivity : Activity() {
                     deviceTrackUris.add(track.uri)
                     if (tracks.none { it.uri == track.uri }) { tracks.add(track); added++ }
                 }
+                folderLibraries.clear()
+                deviceFolders.forEach { (folder, items) -> folderLibraries[folder] = items }
                 renderLibrary()
                 statusLabel.text = if (found.isEmpty()) "No se encontraron canciones en el dispositivo" else "Biblioteca lista · ${tracks.size} canciones · $added nuevas"
                 Toast.makeText(this, "Biblioteca actualizada: ${tracks.size} canciones", Toast.LENGTH_SHORT).show()
