@@ -8,8 +8,20 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.media.MediaPlayer
 
 class PlaybackKeepAliveService : Service() {
+    companion object {
+        // Retain the native player independently of MainActivity recreation.
+        @Volatile var activePlayer: MediaPlayer? = null
+        @Volatile var activePrepared: Boolean = false
+        @Volatile var activeDuration: Int = 0
+        @Volatile var activeIndex: Int = -1
+        @Volatile var activeQueueSnapshot: List<TrackSnapshot> = emptyList()
+    }
+
+    data class TrackSnapshot(val uri: String, val title: String)
+
     override fun onCreate() {
         super.onCreate()
         if (Build.VERSION.SDK_INT >= 26) {
