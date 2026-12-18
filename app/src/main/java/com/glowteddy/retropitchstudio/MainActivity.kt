@@ -831,14 +831,24 @@ class MainActivity : Activity() {
     }
 
     private fun loadLibrary() {
-        val raw = getSharedPreferences("retro_pitch", MODE_PRIVATE).getString("library", null) ?: return
+        val prefs = getSharedPreferences("retro_pitch", MODE_PRIVATE)
+        val raw = prefs.getString("library", null) ?: return
+        // Migrate oversized libraries saved by earlier versions; the device index is rebuilt from MediaStore.
+        if (raw.length > 512_000) {
+            prefs.edit().remove("library").apply()
+            return
+        }
         try {
             val array = JSONArray(raw)
-            for (i in 0 until array.length()) {
+            val limit = minOf(array.length(), 1500)
+            for (i in 0 until limit) {
                 val item = array.getJSONObject(i)
                 tracks.add(Track(item.getString("uri"), item.getString("title")))
             }
-        } catch (_: Exception) { tracks.clear() }
+        } catch (_: Exception) {
+            tracks.clear()
+            prefs.edit().remove("library").apply()
+        }
     }
 
 
