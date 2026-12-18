@@ -3,6 +3,11 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val ciVersionCode = providers.environmentVariable("GITHUB_RUN_NUMBER")
+    .orNull
+    ?.toIntOrNull()
+    ?: 2
+
 android {
     namespace = "com.glowteddy.retropitchstudio"
     compileSdk = 35
@@ -11,8 +16,8 @@ android {
         applicationId = "com.glowteddy.retropitchstudio"
         minSdk = 21
         targetSdk = 28
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = ciVersionCode.coerceAtLeast(2)
+        versionName = "0.2.${ciVersionCode}"
     }
 
     buildTypes {
