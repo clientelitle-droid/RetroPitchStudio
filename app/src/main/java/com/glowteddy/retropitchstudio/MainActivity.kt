@@ -54,6 +54,7 @@ class MainActivity : Activity() {
     private var masterTempo = false
     private var pitchRange = 16
     private lateinit var pitchSlider: SeekBar
+    private lateinit var pitchRangeButtons: LinearLayout
     private var duration = 0
     private lateinit var root: LinearLayout
     private lateinit var trackLabel: TextView
@@ -372,16 +373,8 @@ class MainActivity : Activity() {
             updatePitchControls(); saveSettings(); applyPlaybackParams()
         }, weight())
         pitchPanel.addView(pitchModes)
-        val rangeButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val pitchRanges = if (masterTempo) listOf(4, 8, 12) else listOf(8, 16, 24)
-        pitchRanges.forEach { range ->
-            rangeButtons.addView(button("±${range}%", pitchRange == range) {
-                pitchRange = range
-                pitchOffsetPercent = pitchOffsetPercent.coerceIn(-effectivePitchRange().toFloat(), effectivePitchRange().toFloat())
-                updatePitchControls(); saveSettings(); applyPlaybackParams()
-            }, weight())
-        }
-        pitchPanel.addView(rangeButtons)
+        pitchRangeButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        pitchPanel.addView(pitchRangeButtons)
         pitchSlider = slider(-240, 240, (pitchOffsetPercent * 10f).toInt()) { value ->
             pitchOffsetPercent = (value / 10f).coerceIn(-effectivePitchRange().toFloat(), effectivePitchRange().toFloat())
             updatePitchControls(); saveSettings(); applyPlaybackParams()
@@ -393,6 +386,7 @@ class MainActivity : Activity() {
         })
         pitchPanel.addView(label("El tono se mantiene fijo durante la reproducción. En Master Tempo la velocidad no altera la tonalidad.", lavender, 11f))
         studio.addView(pitchPanel)
+        updatePitchControls()
         studio.addView(space(12))
         val eqPanel = styledPanel()
         eqPanel.addView(label("Perfiles y ajuste manual de frecuencias", lavender, 12f))
@@ -1084,6 +1078,14 @@ class MainActivity : Activity() {
         else "Pitch: requiere Android 6.0 o superior"
         pitchSlider.progress = (pitchOffsetPercent * 10f).toInt() + 240
         pitchSlider.isEnabled = Build.VERSION.SDK_INT >= 23
+        pitchRangeButtons.removeAllViews()
+        (if (masterTempo) listOf(4, 8, 12) else listOf(8, 16, 24)).forEach { value ->
+            pitchRangeButtons.addView(button("±${value}%", pitchRange == value) {
+                pitchRange = value
+                pitchOffsetPercent = pitchOffsetPercent.coerceIn(-effectivePitchRange().toFloat(), effectivePitchRange().toFloat())
+                updatePitchControls(); saveSettings(); applyPlaybackParams()
+            }, weight())
+        }
     }
 
     private fun saveSettings() {
