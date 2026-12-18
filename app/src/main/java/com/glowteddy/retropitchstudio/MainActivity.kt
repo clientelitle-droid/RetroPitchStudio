@@ -50,6 +50,10 @@ class MainActivity : Activity() {
     private var prepared = false
     private var speed = 1.0f
     private var pitch = 1.0f
+    private var pitchOffsetPercent = 0f
+    private var masterTempo = false
+    private var pitchRange = 16
+    private lateinit var pitchSlider: SeekBar
     private var duration = 0
     private lateinit var root: LinearLayout
     private lateinit var trackLabel: TextView
@@ -352,13 +356,42 @@ class MainActivity : Activity() {
         studio.addView(speedPanel)
         studio.addView(space(12))
         val pitchPanel = styledPanel()
-        pitchLabel = label(if (Build.VERSION.SDK_INT >= 23) String.format(Locale.US, "Tono  ·  %.2f×", pitch) else "Tono: requiere Android 6.0 o superior", cream, 14f)
+        pitchLabel = label("", cream, 14f)
         pitchPanel.addView(pitchLabel)
-        pitchPanel.addView(slider(50, 200, (pitch * 100).toInt()) { value ->
-            pitch = value / 100f; saveSettings()
-            pitchLabel.text = String.format(Locale.US, "Tono  ·  %.2f×", pitch)
-            applyPlaybackParams()
-        }.apply { isEnabled = Build.VERSION.SDK_INT >= 23 })
+        val pitchModes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        pitchModes.addView(button("Pitch estándar", !masterTempo) {
+            masterTempo = false
+            pitchRange = when (pitchRange) { 4 -> 8; 8 -> 16; 12 -> 24; else -> pitchRange }
+            pitchOffsetPercent = pitchOffsetPercent.coerceIn(-effectivePitchRange().toFloat(), effectivePitchRange().toFloat())
+            updatePitchControls(); saveSettings(); applyPlaybackParams()
+        }, weight())
+        pitchModes.addView(button("Master Tempo", masterTempo) {
+            masterTempo = true
+            pitchRange = when (pitchRange) { 8 -> 4; 16 -> 8; 24 -> 12; else -> 8 }
+            pitchOffsetPercent = pitchOffsetPercent.coerceIn(-effectivePitchRange().toFloat(), effectivePitchRange().toFloat())
+            updatePitchControls(); saveSettings(); applyPlaybackParams()
+        }, weight())
+        pitchPanel.addView(pitchModes)
+        val rangeButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val pitchRanges = if (masterTempo) listOf(4, 8, 12) else listOf(8, 16, 24)
+        pitchRanges.forEach { range ->
+            rangeButtons.addView(button("±${range}%", pitchRange == range) {
+                pitchRange = range
+                pitchOffsetPercent = pitchOffsetPercent.coerceIn(-effectivePitchRange().toFloat(), effectivePitchRange().toFloat())
+                updatePitchControls(); saveSettings(); applyPlaybackParams()
+            }, weight())
+        }
+        pitchPanel.addView(rangeButtons)
+        pitchSlider = slider(-240, 240, (pitchOffsetPercent * 10f).toInt()) { value ->
+            pitchOffsetPercent = (value / 10f).coerceIn(-effectivePitchRange().toFloat(), effectivePitchRange().toFloat())
+            updatePitchControls(); saveSettings(); applyPlaybackParams()
+        }.apply { isEnabled = Build.VERSION.SDK_INT >= 23 }
+        pitchPanel.addView(pitchSlider)
+        pitchPanel.addView(button("↺ Restablecer pitch", false) {
+            masterTempo = false; pitchRange = 16; pitchOffsetPercent = 0f
+            updatePitchControls(); saveSettings(); applyPlaybackParams()
+        })
+        pitchPanel.addView(label("El tono se mantiene fijo durante la reproducción. En Master Tempo la velocidad no altera la tonalidad.", lavender, 11f))
         studio.addView(pitchPanel)
         studio.addView(space(12))
         val eqPanel = styledPanel()
@@ -755,7 +788,9 @@ class MainActivity : Activity() {
         val p = player ?: return
         if (!prepared) return
         try {
-            p.playbackParams = PlaybackParams().setSpeed(speed).setPitch(pitch)
+            val pitchFactor = 1f + pitchOffsetPercent / 100f
+            val playbackPitch = if (masterTempo) (pitchFactor / speed).coerceIn(0.5f, 2.0f) else pitchFactor.coerceIn(0.5f, 2.0f)
+            p.playbackParams = PlaybackParams().setSpeed(speed).setPitch(playbackPitch)
         } catch (_: Exception) {
             statusLabel.text = "El dispositivo no admite estos parámetros"
         }
@@ -1037,14 +1072,36 @@ class MainActivity : Activity() {
         } catch (_: Exception) { playlists.clear() }
     }
 
+    private fun effectivePitchRange(): Int = if (masterTempo) pitchRange / 2 else pitchRange
+
+    private fun updatePitchControls() {
+        if (!::pitchLabel.isInitialized || !::pitchSlider.isInitialized) return
+        val range = effectivePitchRange()
+        pitchOffsetPercent = pitchOffsetPercent.coerceIn(-range.toFloat(), range.toFloat())
+        pitch = 1f + pitchOffsetPercent / 100f
+        pitchLabel.text = if (Build.VERSION.SDK_INT >= 23)
+            String.format(Locale.US, "Pitch  ·  %+.1f%%  ·  %s", pitchOffsetPercent, if (masterTempo) "Master Tempo" else "Estándar")
+        else "Pitch: requiere Android 6.0 o superior"
+        pitchSlider.progress = (pitchOffsetPercent * 10f).toInt() + 240
+        pitchSlider.isEnabled = Build.VERSION.SDK_INT >= 23
+    }
+
     private fun saveSettings() {
-        getSharedPreferences("retro_pitch", MODE_PRIVATE).edit().putFloat("speed", speed).putFloat("pitch", pitch).apply()
+        getSharedPreferences("retro_pitch", MODE_PRIVATE).edit()
+            .putFloat("speed", speed).putFloat("pitch", pitch)
+            .putFloat("pitch_offset", pitchOffsetPercent)
+            .putBoolean("master_tempo", masterTempo).putInt("pitch_range", pitchRange).apply()
     }
 
     private fun loadSettings() {
         val prefs = getSharedPreferences("retro_pitch", MODE_PRIVATE)
         speed = prefs.getFloat("speed", 1.0f).coerceIn(0.5f, 2.0f)
-        pitch = prefs.getFloat("pitch", 1.0f).coerceIn(0.5f, 2.0f)
+        pitchOffsetPercent = prefs.getFloat("pitch_offset", (prefs.getFloat("pitch", 1.0f) - 1f) * 100f)
+        masterTempo = prefs.getBoolean("master_tempo", false)
+        pitchRange = prefs.getInt("pitch_range", if (masterTempo) 8 else 16)
+            .coerceIn(if (masterTempo) 4 else 8, if (masterTempo) 12 else 24)
+        pitchOffsetPercent = pitchOffsetPercent.coerceIn(-effectivePitchRange().toFloat(), effectivePitchRange().toFloat())
+        pitch = 1f + pitchOffsetPercent / 100f
         skinIndex = prefs.getInt("skin", 0).coerceIn(0, 2)
     }
 
