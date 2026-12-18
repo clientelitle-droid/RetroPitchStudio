@@ -31,6 +31,13 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null
           set -o pipefail
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+      # Stable debug signing identity for iterative test APK updates (development only).
+      - name: Restore stable debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: retropitchstudio-debug-signing-v1
+
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
