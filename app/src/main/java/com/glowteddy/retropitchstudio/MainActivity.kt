@@ -40,7 +40,7 @@ class MainActivity : Activity() {
     private val deviceTrackUris = linkedSetOf<String>()
     private val folderLibraries = linkedMapOf<String, MutableList<Track>>()
     private var folderViewPath: String? = null
-    private var showFolderCollections = false
+    private var showFolderCollections = true
     private var selectedFolderTree: String? = null
     private val selectedFolderTrees = linkedSetOf<String>()
     private lateinit var playlistBox: LinearLayout
@@ -328,11 +328,6 @@ class MainActivity : Activity() {
         folderActions.addView(button("▣ Carpetas de música", true) { showLibrarySettings() }, weight())
         folderActions.addView(button("↻ Reescanear", false) { rescanMusicFolder() }, weight())
         libraryPage.addView(folderActions)
-        libraryPage.addView(button("▦ Ver carpetas por separado", false) {
-            showFolderCollections = true
-            folderViewPath = null
-            renderLibrary()
-        })
         libraryBox = styledPanel()
         libraryPage.addView(libraryBox)
 
@@ -526,6 +521,8 @@ class MainActivity : Activity() {
                 }
                 folderLibraries.clear()
                 deviceFolders.forEach { (folder, items) -> folderLibraries[folder] = items }
+                showFolderCollections = true
+                folderViewPath = null
                 renderLibrary()
                 statusLabel.text = if (found.isEmpty()) "No se encontraron canciones en el dispositivo" else "Biblioteca lista · ${tracks.size} canciones · $added nuevas"
                 Toast.makeText(this, "Biblioteca actualizada: ${tracks.size} canciones", Toast.LENGTH_SHORT).show()
@@ -630,6 +627,11 @@ class MainActivity : Activity() {
     private fun renderLibrary() {
         if (!::libraryBox.isInitialized) return
         libraryBox.removeAllViews()
+        libraryBox.addView(button(if (showFolderCollections) "☷ Cambiar a playlist personalizada" else "▣ Volver a carpetas de música", false) {
+            showFolderCollections = !showFolderCollections
+            folderViewPath = null
+            renderLibrary()
+        })
         if (showFolderCollections) {
             val opened = folderViewPath
             if (opened != null) {
@@ -648,7 +650,7 @@ class MainActivity : Activity() {
                 return
             }
             if (folderLibraries.isEmpty()) {
-                libraryBox.addView(label("Todavía no hay carpetas escaneadas. Usa «Elegir carpeta» para comenzar.", 0xFFBDB3D5.toInt(), 13f))
+                libraryBox.addView(label("Todavía no se han detectado carpetas. Pulsa «Biblioteca del dispositivo» o «Carpetas de música» para escanear.", 0xFFBDB3D5.toInt(), 13f))
                 return
             }
             folderLibraries.forEach { (path, items) ->
