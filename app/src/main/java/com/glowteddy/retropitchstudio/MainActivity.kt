@@ -147,8 +147,14 @@ class MainActivity : Activity() {
             applyPlaybackParams()
             publishMediaState()
         } catch (_: Exception) {
+            try { retained.release() } catch (_: Exception) { }
             player = null
             prepared = false
+            PlaybackKeepAliveService.activePlayer = null
+            PlaybackKeepAliveService.activePrepared = false
+            PlaybackKeepAliveService.activeDuration = 0
+            PlaybackKeepAliveService.activeIndex = -1
+            PlaybackKeepAliveService.activeQueueSnapshot = emptyList()
         }
     }
 
@@ -820,7 +826,7 @@ class MainActivity : Activity() {
         if (showFolderCollections) {
             val opened = folderViewPath
             if (opened != null) {
-                libraryBox.addView(label(opened, 0xFFFFE8C7.toInt(), 15f))
+                libraryBox.addView(label(opened.substringAfter("||").substringAfter("||"), 0xFFFFE8C7.toInt(), 15f))
                 val folderTracks = folderLibraries[opened].orEmpty()
                 folderTracks.forEachIndexed { index, track ->
                     val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -864,7 +870,8 @@ class MainActivity : Activity() {
                     }
                     card.addView(folderIcon, LinearLayout.LayoutParams(dp(66), dp(66)))
                     val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(6), 0) }
-                    val shortName = folderPath.substringAfterLast(" / ").substringAfterLast("/")
+                    val visibleFolderPath = folderPath.substringAfter("||").substringAfter("||")
+                    val shortName = visibleFolderPath.substringAfterLast(" / ").substringAfterLast("/")
                     details.addView(label(shortName, 0xFFFFEBD0.toInt(), 15f).apply {
                         typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
                         maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
@@ -968,11 +975,21 @@ class MainActivity : Activity() {
                     finishQueuePlayback()
                 }
             }
-            mp.setOnErrorListener { _, _, _ ->
-                statusLabel.text = "No se pudo reproducir esta pista"
+            mp.setOnErrorListener { failedPlayer, _, _ ->
+                try { failedPlayer.reset() } catch (_: Exception) { }
+                try { failedPlayer.release() } catch (_: Exception) { }
+                if (player === failedPlayer) player = null
+                if (PlaybackKeepAliveService.activePlayer === failedPlayer) {
+                    PlaybackKeepAliveService.activePlayer = null
+                    PlaybackKeepAliveService.activePrepared = false
+                    PlaybackKeepAliveService.activeDuration = 0
+                    PlaybackKeepAliveService.activeIndex = -1
+                    PlaybackKeepAliveService.activeQueueSnapshot = emptyList()
+                }
                 prepared = false
-                PlaybackKeepAliveService.activePrepared = false
                 stopPlaybackKeepAlive()
+                statusLabel.text = "No se pudo reproducir esta pista"
+                playButtonOrNull("▶")
                 publishMediaState()
                 true
             }
@@ -1306,7 +1323,10 @@ class MainActivity : Activity() {
                                 } else if (mime?.startsWith("audio/") == true || name.substringAfterLast(".", "").lowercase(Locale.ROOT) in audioExtensions) {
                                     val uri = DocumentsContract.buildDocumentUriUsingTree(tree, id)
                                     val folderName = if (path.isBlank()) "$rootName / Carpeta principal" else "$rootName / $path"
-                                    combined.getOrPut(folderName) { mutableListOf() }.add(Track(uri.toString(), name.substringBeforeLast(".", name)))
+                                    // Use the selected tree URI and document ID as identity.
+                                    // Display names alone are not unique across SD/internal storage.
+                                    val folderKey = "$value||$id||$folderName"
+                                    combined.getOrPut(folderKey) { mutableListOf() }.add(Track(uri.toString(), name.substringBeforeLast(".", name)))
                                 }
                             }
                         }
@@ -1434,12 +1454,12 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         handler.removeCallbacks(tick)
         val stillPlaying = try { prepared && player?.isPlaying == true } catch (_: Exception) { false }
-        if (!stillPlaying) {
-            stopPlayer()
-            mediaSession?.isActive = false
-            mediaSession?.release()
-            mediaSession = null
-        }
+        if (!stillPlaying) stopPlayer()
+        // A MediaSession callback captures this Activity. Always release it when
+        // the Activity is destroyed; the foreground service/player can continue.
+        mediaSession?.isActive = false
+        mediaSession?.release()
+        mediaSession = null
         super.onDestroy()
     }
 
