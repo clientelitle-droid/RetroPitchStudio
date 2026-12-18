@@ -927,7 +927,6 @@ class MainActivity : Activity() {
                 statusLabel.text = "Reproduciendo"
                 attachEqualizer(ready.audioSessionId)
                 applyPlaybackParams()
-                startPlaybackKeepAlive()
                 publishMediaState()
             }
             mp.setOnCompletionListener {
@@ -940,12 +939,15 @@ class MainActivity : Activity() {
             mp.setOnErrorListener { _, _, _ ->
                 statusLabel.text = "No se pudo reproducir esta pista"
                 prepared = false
+                stopPlaybackKeepAlive()
                 publishMediaState()
                 true
             }
+            startPlaybackKeepAlive()
             publishMediaState()
             mp.prepareAsync()
         } catch (e: Exception) {
+            stopPlaybackKeepAlive()
             statusLabel.text = "Error al abrir el audio"
             Toast.makeText(this, "No se pudo abrir este archivo", Toast.LENGTH_SHORT).show()
             stopPlayer()
