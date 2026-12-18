@@ -12,6 +12,9 @@ import android.media.MediaPlayer
 
 class PlaybackKeepAliveService : Service() {
     companion object {
+        private const val CHANNEL_ID = "retro_pitch_service"
+        private const val NOTIFICATION_ID = 7307
+
         // Retain the native player independently of MainActivity recreation.
         @Volatile var activePlayer: MediaPlayer? = null
         @Volatile var activePrepared: Boolean = false
@@ -59,10 +62,5 @@ class PlaybackKeepAliveService : Service() {
     override fun onDestroy() {
         stopForeground(true)
         super.onDestroy()
-    }
-
-    companion object {
-        private const val CHANNEL_ID = "retro_pitch_service"
-        private const val NOTIFICATION_ID = 7307
     }
 }
