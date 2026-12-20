@@ -639,12 +639,19 @@ class MainActivity : Activity() {
             }.setNegativeButton("Cerrar", null).show()
     }
 
+    private fun musicReadPermission(): String =
+        if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
+        else Manifest.permission.READ_EXTERNAL_STORAGE
+
+    private fun hasMusicReadPermission(): Boolean =
+        Build.VERSION.SDK_INT < 23 ||
+            checkSelfPermission(musicReadPermission()) == PackageManager.PERMISSION_GRANTED
+
     private fun requestMusicAccess() {
-        if (Build.VERSION.SDK_INT < 23) { scanDeviceLibrary(); return }
-        if (checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) {
+        if (hasMusicReadPermission()) {
             scanDeviceLibrary()
         } else {
-            requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), REQUEST_MUSIC_PERMISSION)
+            requestPermissions(arrayOf(musicReadPermission()), REQUEST_MUSIC_PERMISSION)
         }
     }
 
@@ -660,7 +667,7 @@ class MainActivity : Activity() {
     }
 
     private fun scanDeviceLibrary() {
-        if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+        if (!hasMusicReadPermission()) {
             requestMusicAccess(); return
         }
         if (::statusLabel.isInitialized) statusLabel.text = "Cargando biblioteca musical del dispositivo…"
