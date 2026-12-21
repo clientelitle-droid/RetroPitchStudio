@@ -1414,7 +1414,7 @@ class MainActivity : Activity() {
         } catch (_: Exception) { playlists.clear() }
     }
 
-    private fun effectivePitchRange(): Int = if (masterTempo) pitchRange / 2 else pitchRange
+    private fun effectivePitchRange(): Int = PlaybackMath.effectivePitchRange(pitchRange, masterTempo)
 
     private fun updatePitchControls() {
         if (!::pitchLabel.isInitialized || !::pitchSlider.isInitialized) return
@@ -1455,7 +1455,7 @@ class MainActivity : Activity() {
         skinIndex = prefs.getInt("skin", 0).coerceIn(0, 2)
     }
 
-    private fun clock(ms: Int): String = String.format(Locale.US, "%02d:%02d", ms / 60000, (ms / 1000) % 60)
+    private fun clock(ms: Int): String = PlaybackMath.clock(ms)
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
