@@ -8,6 +8,10 @@ val ciVersionCode = providers.environmentVariable("GITHUB_RUN_NUMBER")
     ?.toIntOrNull()
     ?: 2
 
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+}
+
 android {
     namespace = "com.glowteddy.retropitchstudio"
     compileSdk = 35
